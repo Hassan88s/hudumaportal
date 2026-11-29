@@ -693,6 +693,10 @@ Route::group(['prefix' => 'page-builder','middleware' => 'auth:admin','setlang']
     Route::post('/ride/rider/{id}/restore','RideManageController@restore')->name('admin.ride.rider.restore');
     Route::get('/ride/settings','RideManageController@settings')->name('admin.ride.settings');
     Route::post('/ride/settings','RideManageController@settingsUpdate')->name('admin.ride.settings.update');
+    Route::get('/ride/packages','RidePackageController@index')->name('admin.ride.packages');
+    Route::post('/ride/packages','RidePackageController@update')->name('admin.ride.packages.update');
+    Route::post('/ride/package','RidePackageController@store')->name('admin.ride.package.store');
+    Route::post('/ride/package/{id}/delete','RidePackageController@destroy')->name('admin.ride.package.delete');
     Route::get('/ride/trips','RideManageController@trips')->name('admin.ride.trips');
     Route::get('/ride/trip/{id}','RideManageController@tripDetails')->name('admin.ride.trip.details');
     Route::post('/ride/trip/{id}/resolve','RideManageController@resolveTrip')->name('admin.ride.trip.resolve');

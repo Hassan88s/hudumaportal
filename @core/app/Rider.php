@@ -24,6 +24,7 @@ class Rider extends Model
     protected $fillable = [
         'user_id',
         'status',
+        'vehicle_type_id',
         'full_name',
         'phone',
         'national_id',
@@ -61,6 +62,32 @@ class Rider extends Model
         'approved_at'      => 'datetime',
         'last_location_at' => 'datetime',
     ];
+
+    /**
+     * What this rider drives.
+     *
+     * Nullable: riders approved before categories existed were backfilled to
+     * motorbike, but an application made while the categories are being set
+     * up could still arrive without one.
+     */
+    public function vehicleType()
+    {
+        return $this->belongsTo(RideVehicleType::class, 'vehicle_type_id');
+    }
+
+    /** The package this rider is currently riding on, if any. */
+    public function subscriptions()
+    {
+        return $this->hasMany(RiderSubscription::class, 'rider_id');
+    }
+
+    public function activeSubscription()
+    {
+        return $this->subscriptions()
+            ->where('status', RiderSubscription::ACTIVE)
+            ->orderByDesc('id')
+            ->first();
+    }
 
     public function user()
     {

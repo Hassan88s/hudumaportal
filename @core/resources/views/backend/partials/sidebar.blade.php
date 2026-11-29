@@ -686,7 +686,7 @@
                         </li>
                     @endcanany
 
-                    @canany(['ride-dashboard', 'ride-rider-list', 'ride-trip-list', 'ride-settings'])
+                    @canany(['ride-dashboard', 'ride-rider-list', 'ride-trip-list', 'ride-settings', 'ride-package-manage'])
                         <li class="{{ active_menu('admin-home/ride') }}
                                 @if (request()->is('admin-home/ride/*')) active @endif">
                             <a href="javascript:void(0)" aria-expanded="true"><i class="ti-location-pin"></i>
@@ -705,6 +705,11 @@
                                 @can('ride-trip-list')
                                     <li class="{{ active_menu('admin-home/ride/trips') }}">
                                         <a href="{{ route('admin.ride.trips') }}" aria-expanded="true">{{ __('Trips') }}</a>
+                                    </li>
+                                @endcan
+                                @can('ride-package-manage')
+                                    <li class="{{ active_menu('admin-home/ride/packages') }}">
+                                        <a href="{{ route('admin.ride.packages') }}" aria-expanded="true">{{ __('Packages') }}</a>
                                     </li>
                                 @endcan
                                 @can('ride-settings')

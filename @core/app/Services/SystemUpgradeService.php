@@ -815,6 +815,215 @@ class SystemUpgradeService
                 },
             ],
 
+            'ride_vehicle_types_table' => [
+                'title' => 'Rides: vehicle categories',
+                'run'   => function () {
+                    if (Schema::hasTable('ride_vehicle_types')) {
+                        return null;
+                    }
+
+                    DB::statement("
+                        CREATE TABLE `ride_vehicle_types` (
+                          `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                          `slug`       VARCHAR(50)  NOT NULL,
+                          `name`       VARCHAR(100) NOT NULL,
+                          `status`     TINYINT(1) NOT NULL DEFAULT 1,
+                          `sort_order` INT NOT NULL DEFAULT 0,
+                          `created_at` TIMESTAMP NULL DEFAULT NULL,
+                          `updated_at` TIMESTAMP NULL DEFAULT NULL,
+                          PRIMARY KEY (`id`),
+                          UNIQUE KEY `ride_vehicle_types_slug_unique` (`slug`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    ");
+
+                    /*
+                     * The three categories are seeded rather than hardcoded so
+                     * the names can be edited and a fourth added later without
+                     * a code change. The slug is what the code matches on, so
+                     * renaming 'Motorbike' for passengers does not break it.
+                     */
+                    foreach ([
+                        ['motorbike', 'Motorbike', 1],
+                        ['car',       'Car',       2],
+                        ['rickshaw',  'Rickshaw',  3],
+                    ] as [$slug, $name, $order]) {
+                        DB::table('ride_vehicle_types')->insert([
+                            'slug'       => $slug,
+                            'name'       => $name,
+                            'status'     => 1,
+                            'sort_order' => $order,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+
+                    return 'created ride_vehicle_types with 3 categories';
+                },
+            ],
+
+            'ride_packages_table' => [
+                'title' => 'Rides: subscription packages',
+                'run'   => function () {
+                    if (Schema::hasTable('ride_packages')) {
+                        return null;
+                    }
+
+                    DB::statement("
+                        CREATE TABLE `ride_packages` (
+                          `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                          `vehicle_type_id` BIGINT UNSIGNED NOT NULL,
+                          `name`            VARCHAR(100) NOT NULL,
+                          `price`           DECIMAL(12,2) NOT NULL DEFAULT 0,
+                          `ride_limit`      INT NOT NULL DEFAULT 0 COMMENT '0 means no limit',
+                          `duration_days`   INT NOT NULL DEFAULT 30,
+                          `description`     VARCHAR(255) NULL DEFAULT NULL,
+                          `status`          TINYINT(1) NOT NULL DEFAULT 1,
+                          `sort_order`      INT NOT NULL DEFAULT 0,
+                          `created_at`      TIMESTAMP NULL DEFAULT NULL,
+                          `updated_at`      TIMESTAMP NULL DEFAULT NULL,
+                          PRIMARY KEY (`id`),
+                          KEY `ride_packages_type_index` (`vehicle_type_id`, `status`, `sort_order`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    ");
+
+                    /*
+                     * Three packages per category to begin with. Every figure
+                     * here is a placeholder an admin is expected to replace on
+                     * the packages screen before the feature is switched on --
+                     * these are shapes, not prices anybody agreed.
+                     */
+                    $seed = [
+                        'motorbike' => [
+                            ['Starter',   30,  10000],
+                            ['Standard',  100, 25000],
+                            ['Unlimited', 0,   50000],
+                        ],
+                        'car' => [
+                            ['Starter',   30,  20000],
+                            ['Standard',  100, 50000],
+                            ['Unlimited', 0,   100000],
+                        ],
+                        'rickshaw' => [
+                            ['Starter',   30,  15000],
+                            ['Standard',  100, 35000],
+                            ['Unlimited', 0,   70000],
+                        ],
+                    ];
+
+                    $made = 0;
+                    foreach ($seed as $slug => $packages) {
+                        $typeId = DB::table('ride_vehicle_types')->where('slug', $slug)->value('id');
+                        if (! $typeId) {
+                            continue;
+                        }
+
+                        foreach ($packages as $i => [$name, $limit, $price]) {
+                            DB::table('ride_packages')->insert([
+                                'vehicle_type_id' => $typeId,
+                                'name'            => $name,
+                                'price'           => $price,
+                                'ride_limit'      => $limit,
+                                'duration_days'   => 30,
+                                'status'          => 1,
+                                'sort_order'      => $i + 1,
+                                'created_at'      => now(),
+                                'updated_at'      => now(),
+                            ]);
+                            $made++;
+                        }
+                    }
+
+                    return 'created ride_packages with ' . $made . ' placeholder packages';
+                },
+            ],
+
+            'rider_subscriptions_table' => [
+                'title' => 'Rides: what each rider has bought',
+                'run'   => function () {
+                    if (Schema::hasTable('rider_subscriptions')) {
+                        return null;
+                    }
+
+                    /*
+                     * The package's terms are copied onto the subscription
+                     * rather than read back through the package. An admin who
+                     * raises a price or a limit next month must not silently
+                     * change what somebody already paid for.
+                     */
+                    DB::statement("
+                        CREATE TABLE `rider_subscriptions` (
+                          `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                          `rider_id`        BIGINT UNSIGNED NOT NULL,
+                          `package_id`      BIGINT UNSIGNED NOT NULL,
+                          `vehicle_type_id` BIGINT UNSIGNED NOT NULL,
+                          `package_name`    VARCHAR(100) NOT NULL,
+                          `price_paid`      DECIMAL(12,2) NOT NULL DEFAULT 0,
+                          `ride_limit`      INT NOT NULL DEFAULT 0 COMMENT '0 means no limit',
+                          `rides_used`      INT NOT NULL DEFAULT 0,
+                          `starts_at`       TIMESTAMP NULL DEFAULT NULL,
+                          `ends_at`         TIMESTAMP NULL DEFAULT NULL,
+                          `status`          TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 active, 2 used up, 3 expired, 4 cancelled',
+                          `created_at`      TIMESTAMP NULL DEFAULT NULL,
+                          `updated_at`      TIMESTAMP NULL DEFAULT NULL,
+                          PRIMARY KEY (`id`),
+                          KEY `rider_subscriptions_rider_index` (`rider_id`, `status`),
+                          KEY `rider_subscriptions_expiry_index` (`status`, `ends_at`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    ");
+
+                    return 'created rider_subscriptions';
+                },
+            ],
+
+            'riders_vehicle_type_column' => [
+                'title' => 'Rides: which category a rider drives',
+                'run'   => function () {
+                    if (! Schema::hasTable('riders') || Schema::hasColumn('riders', 'vehicle_type_id')) {
+                        return null;
+                    }
+
+                    DB::statement("
+                        ALTER TABLE `riders`
+                        ADD COLUMN `vehicle_type_id` BIGINT UNSIGNED NULL DEFAULT NULL AFTER `status`,
+                        ADD KEY `riders_vehicle_type_index` (`vehicle_type_id`)
+                    ");
+
+                    /*
+                     * Everybody approved so far applied when a motorbike was
+                     * the only thing on offer, so that is what they are, rather
+                     * than leaving existing riders with no category at all.
+                     */
+                    $motorbike = DB::table('ride_vehicle_types')->where('slug', 'motorbike')->value('id');
+                    $moved = 0;
+                    if ($motorbike) {
+                        $moved = DB::table('riders')->whereNull('vehicle_type_id')->update([
+                            'vehicle_type_id' => $motorbike,
+                        ]);
+                    }
+
+                    return 'added riders.vehicle_type_id'
+                        . ($moved ? ', set ' . $moved . ' existing rider(s) to motorbike' : '');
+                },
+            ],
+
+            'ride_package_permissions' => [
+                'title' => 'Rides: who may price the packages',
+                'run'   => function () {
+                    $added = $this->ensurePermissions(['ride-package-manage']);
+
+                    /*
+                     * Packages are the fare settings' replacement, so whoever
+                     * was trusted to set fares is trusted to price packages.
+                     * Applied once: unticking it later must stay unticked.
+                     */
+                    $inherited = $this->inheritOnce('ride_package_inherited', [
+                        'ride-settings' => ['ride-package-manage'],
+                    ]);
+
+                    return trim(($added ?: '') . ' ' . ($inherited ?: '')) ?: null;
+                },
+            ],
+
         ];
     }
 
