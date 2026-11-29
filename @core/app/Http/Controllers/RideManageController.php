@@ -52,7 +52,6 @@ class RideManageController extends Controller
                 ->orderByDesc('id')->limit(8)->get(),
             'labels'    => $this->statusLabels(),
             'fares'     => [
-                'commission' => (float) get_static_option('ride_commission_percent'),
                 'base'       => (float) get_static_option('ride_base_fare'),
                 'per_km'     => (float) get_static_option('ride_price_per_km'),
                 'per_min'    => (float) get_static_option('ride_price_per_minute'),
@@ -308,7 +307,6 @@ class RideManageController extends Controller
             'ride_price_per_km'       => 'required|numeric|min:0',
             'ride_price_per_minute'   => 'required|numeric|min:0',
             'ride_minimum_fare'       => 'required|numeric|min:0',
-            'ride_commission_percent' => 'required|numeric|min:0|max:100',
             'ride_search_radius_km'   => 'required|numeric|min:0.5|max:100',
             'ride_request_timeout'    => 'required|integer|min:5|max:300',
             'ride_cancellation_fee'   => 'required|numeric|min:0',
@@ -343,7 +341,6 @@ class RideManageController extends Controller
     public function settingsUpdate(Request $request)
     {
         $request->validate($this->settingFields(), [
-            'ride_commission_percent.max' => __('Commission cannot be more than the whole fare.'),
         ]);
 
         foreach (array_keys($this->settingFields()) as $name) {

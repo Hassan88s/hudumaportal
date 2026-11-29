@@ -22,6 +22,26 @@
         @csrf
 
         <div class="card">
+            <h2>{{ __('What do you drive?') }}</h2>
+
+            <label for="vehicle_type_id">{{ __('Vehicle') }}</label>
+            <select id="vehicle_type_id" name="vehicle_type_id" required>
+                <option value="">{{ __('Choose one') }}</option>
+                @foreach ($categories as $category)
+                    <option value="{{ $category->id }}"
+                        @if ((int) old('vehicle_type_id', optional($rider)->vehicle_type_id) === (int) $category->id) selected @endif>
+                        {{ __($category->name) }}
+                    </option>
+                @endforeach
+            </select>
+            @error('vehicle_type_id') <div class="err">{{ $message }}</div> @enderror
+
+            <p class="muted" style="margin-top:10px">
+                {{ __('This decides which packages you can buy. Ask us to change it if you switch vehicle.') }}
+            </p>
+        </div>
+
+        <div class="card">
             <h2>{{ __('About you') }}</h2>
 
             <label for="full_name">{{ __('Full name, as on your licence') }}</label>

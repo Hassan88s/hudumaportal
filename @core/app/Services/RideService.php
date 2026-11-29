@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Exceptions\RideException;
 use App\Ride;
+use App\RidePackage;
 use App\Rider;
+use App\RiderSubscription;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Wallet\Entities\Wallet;
@@ -37,7 +39,6 @@ class RideService
             'per_km'      => (float) get_static_option('ride_price_per_km'),
             'per_minute'  => (float) get_static_option('ride_price_per_minute'),
             'minimum'     => (float) get_static_option('ride_minimum_fare'),
-            'commission'  => (float) get_static_option('ride_commission_percent'),
             'radius_km'   => (float) (get_static_option('ride_search_radius_km') ?: 5),
             'timeout'     => (int) (get_static_option('ride_request_timeout') ?: 180),
             'cancel_fee'  => (float) get_static_option('ride_cancellation_fee'),
@@ -475,6 +476,10 @@ class RideService
             return collect();   // a rider off the map cannot be sent anywhere
         }
 
+        if (! $this->activeSubscriptionFor($rider)) {
+            return collect();   // nothing to ride on
+        }
+
         $s      = $this->settings();
         $radius = $s['radius_km'];
 
@@ -516,6 +521,10 @@ class RideService
     {
         if (! $rider->isAvailable()) {
             throw new RideException(__('Go online before taking a trip.'));
+        }
+
+        if (! $this->activeSubscriptionFor($rider)) {
+            throw new RideException(__('Your package has run out. Buy one to keep riding.'));
         }
 
         if ($this->activeTripFor($rider)) {
@@ -584,11 +593,18 @@ class RideService
             throw new RideException(__('Start the trip before finishing it.'));
         }
 
-        $s = $this->settings();
-
-        return DB::transaction(function () use ($ride, $rider, $s) {
-            $commission = round($ride->fare * ($s['commission'] / 100), 2);
-            $earning    = round($ride->fare - $commission, 2);
+        return DB::transaction(function () use ($ride, $rider) {
+            /*
+             * The whole fare is the rider's. The platform is paid by the
+             * package the rider bought to be here at all, so taking a cut as
+             * well would be charging twice for the same trip.
+             *
+             * The commission column stays, written as zero. Trips taken
+             * before packages still carry the cut they were charged, and a
+             * report over both periods needs the column to mean the same
+             * thing throughout.
+             */
+            $earning = round($ride->fare, 2);
 
             if ($ride->payment_state === Ride::PAY_HELD) {
                 $this->credit(
@@ -601,7 +617,7 @@ class RideService
 
             $ride->update([
                 'status'        => Ride::COMPLETED,
-                'commission'    => $commission,
+                'commission'    => 0,
                 'rider_earning' => $earning,
                 'payment_state' => Ride::PAY_SETTLED,
                 'completed_at'  => now(),
@@ -611,6 +627,11 @@ class RideService
                 'total_trips' => DB::raw('total_trips + 1'),
                 'updated_at'  => now(),
             ]);
+
+            // The trip only counts against the package once it is finished.
+            // A rider who accepted and then had the passenger cancel has not
+            // spent one of their trips.
+            $this->consumeTrip($rider);
 
             return $ride->fresh();
         });
@@ -697,6 +718,136 @@ class RideService
 
             return $ride->fresh();
         });
+    }
+
+    /* -------------------------------------------------------- subscriptions */
+
+    /**
+     * The package a rider may ride on right now, or null.
+     *
+     * Subscriptions end by a date passing and by trips being used up, and
+     * nothing watches a clock on this hosting, so the row can still say
+     * active long after it is not. The state is settled here, on the way
+     * through, which is the same way stale ride requests are handled.
+     */
+    public function activeSubscriptionFor(Rider $rider): ?RiderSubscription
+    {
+        $subscription = RiderSubscription::where('rider_id', $rider->id)
+            ->where('status', RiderSubscription::ACTIVE)
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $subscription) {
+            return null;
+        }
+
+        if ($subscription->hasExpired()) {
+            $subscription->update(['status' => RiderSubscription::EXPIRED]);
+
+            return null;
+        }
+
+        if (! $subscription->isUnlimited() && $subscription->rides_used >= $subscription->ride_limit) {
+            $subscription->update(['status' => RiderSubscription::USED_UP]);
+
+            return null;
+        }
+
+        return $subscription;
+    }
+
+    /**
+     * Spend one trip from the rider's package.
+     *
+     * The counter moves with a conditional update rather than a read and a
+     * write, so two trips finishing together cannot both read the same count
+     * and store the same next one.
+     */
+    public function consumeTrip(Rider $rider): void
+    {
+        $subscription = RiderSubscription::where('rider_id', $rider->id)
+            ->where('status', RiderSubscription::ACTIVE)
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $subscription) {
+            return;
+        }
+
+        RiderSubscription::where('id', $subscription->id)->update([
+            'rides_used' => DB::raw('rides_used + 1'),
+            'updated_at' => now(),
+        ]);
+
+        $fresh = $subscription->fresh();
+
+        if (! $fresh->isUnlimited() && $fresh->rides_used >= $fresh->ride_limit) {
+            $fresh->update(['status' => RiderSubscription::USED_UP]);
+        }
+    }
+
+    /**
+     * Buy a package.
+     *
+     * Paid from the rider's own wallet, which every seller already has, so
+     * no new money path is introduced. Any package still running is closed
+     * first: a rider is on one package at a time, and letting two overlap
+     * would make "how many trips have I left" unanswerable.
+     */
+    public function subscribe(Rider $rider, RidePackage $package): RiderSubscription
+    {
+        if (! $rider->isApproved()) {
+            throw new RideException(__('Your rider account is not approved yet.'));
+        }
+
+        if ((int) $package->status !== 1) {
+            throw new RideException(__('That package is not on sale.'));
+        }
+
+        if ((int) $package->vehicle_type_id !== (int) $rider->vehicle_type_id) {
+            throw new RideException(__('That package is for a different kind of vehicle.'));
+        }
+
+        return DB::transaction(function () use ($rider, $package) {
+            if ($package->price > 0) {
+                $this->debit(
+                    $rider->user_id,
+                    (float) $package->price,
+                    'Ride Package',
+                    __('Ride package: :name', ['name' => $package->name])
+                );
+            }
+
+            RiderSubscription::where('rider_id', $rider->id)
+                ->where('status', RiderSubscription::ACTIVE)
+                ->update([
+                    'status'     => RiderSubscription::CANCELLED,
+                    'updated_at' => now(),
+                ]);
+
+            return RiderSubscription::create([
+                'rider_id'        => $rider->id,
+                'package_id'      => $package->id,
+                'vehicle_type_id' => $package->vehicle_type_id,
+                'package_name'    => $package->name,
+                'price_paid'      => $package->price,
+                'ride_limit'      => $package->ride_limit,
+                'rides_used'      => 0,
+                'starts_at'       => now(),
+                'ends_at'         => now()->addDays(max(1, (int) $package->duration_days)),
+                'status'          => RiderSubscription::ACTIVE,
+            ]);
+        });
+    }
+
+    /** The packages this rider may buy: their own category, on sale. */
+    public function packagesFor(Rider $rider)
+    {
+        return RidePackage::where('vehicle_type_id', $rider->vehicle_type_id)
+            ->where('status', 1)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
     }
 
     /* -------------------------------------------------------------- expiry */

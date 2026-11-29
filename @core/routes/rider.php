@@ -33,6 +33,10 @@ Route::group([
     Route::post('/trip/{id}/rate-passenger', 'Frontend\RiderController@ratePassenger')->name('rider.trip.rate.passenger');
     // Declared last: {action} would otherwise swallow 'rate-passenger'.
     Route::post('/trip/{id}/{action}', 'Frontend\RiderController@tripAction')->name('rider.trip.action');
+    // Packages. Buying one is what makes a rider able to go online at all.
+    Route::get('/packages', 'Frontend\RiderController@packages')->name('rider.packages');
+    Route::post('/packages/{id}/buy', 'Frontend\RiderController@subscribe')->name('rider.packages.buy');
+
     Route::get('/earnings', 'Frontend\RiderController@earnings')->name('rider.earnings');
     Route::get('/ratings', 'Frontend\RiderController@ratings')->name('rider.ratings');
 

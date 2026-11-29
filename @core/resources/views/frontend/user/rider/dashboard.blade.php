@@ -3,6 +3,7 @@
 @section('title', __('Rider'))
 
 @section('topright')
+    <a href="{{ route('rider.packages') }}" class="link">{{ __('Package') }}</a>
     <a href="{{ route('rider.earnings') }}" class="link">{{ __('Earnings') }}</a>
 @endsection
 
@@ -86,6 +87,26 @@
         </div>
     </div>
 
+    @if (! $subscription)
+        <div class="card" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3)">
+            <strong>{{ __('You need a package to go online.') }}</strong>
+            <div style="margin-top:6px">
+                {{ __('You keep the whole fare on every trip. The package is what puts you on the map.') }}
+            </div>
+            <a href="{{ route('rider.packages') }}" class="btn" style="margin-top:12px;display:block;text-align:center">
+                {{ __('See packages') }}
+            </a>
+        </div>
+    @elseif (! $subscription->isUnlimited() && $subscription->ridesLeft() <= 5)
+        <div class="card" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3)">
+            @php $left = $subscription->ridesLeft(); @endphp
+            <strong>{{ trans_choice('{0} No trips left on :name|{1} :count trip left on :name|[2,*] :count trips left on :name', $left, ['count' => $left, 'name' => $subscription->package_name]) }}</strong>
+            <a href="{{ route('rider.packages') }}" class="link" style="display:inline-block;margin-top:8px">
+                {{ __('Top up') }} &rsaquo;
+            </a>
+        </div>
+    @endif
+
     <div class="stats">
         <div class="stat">
             <div class="n">{{ $rider->total_trips }}</div>
@@ -104,7 +125,6 @@
         <div class="fare-row"><span class="muted">{{ __('Per km') }}</span><span>{{ $cur }} {{ number_format($fare['per_km']) }}</span></div>
         <div class="fare-row"><span class="muted">{{ __('Per minute') }}</span><span>{{ $cur }} {{ number_format($fare['per_minute']) }}</span></div>
         <div class="fare-row"><span class="muted">{{ __('Minimum fare') }}</span><span>{{ $cur }} {{ number_format($fare['minimum']) }}</span></div>
-        <div class="fare-row"><span class="muted">{{ __('Our commission') }}</span><span>{{ rtrim(rtrim(number_format($fare['commission'], 2, '.', ''), '0'), '.') }}%</span></div>
     </div>
 
     <div class="card" id="reqCard">

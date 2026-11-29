@@ -123,10 +123,6 @@
                         <table class="table table-sm mb-0">
                             <tbody>
                                 <tr>
-                                    <td>{{ __('Our commission') }}</td>
-                                    <td class="text-right"><strong>{{ $fares['commission'] }}%</strong></td>
-                                </tr>
-                                <tr>
                                     <td>{{ __('Base fare') }}</td>
                                     <td class="text-right">{{ $currency }} {{ number_format($fares['base'], 0) }}</td>
                                 </tr>

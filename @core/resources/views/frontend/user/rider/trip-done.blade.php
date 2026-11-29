@@ -27,10 +27,16 @@
         <div class="n">+ {{ $currency }} {{ number_format($ride->rider_earning, 0) }}</div>
         <div class="l">{{ __('Paid into your wallet') }}</div>
         <div class="muted" style="margin-top:10px">
-            {{ __('Fare :fare · our commission :fee', [
-                'fare' => $currency . ' ' . number_format($ride->fare, 0),
-                'fee'  => $currency . ' ' . number_format($ride->commission, 0),
-            ]) }}
+            @if ($ride->commission > 0)
+                {{ __('Fare :fare · our commission :fee', [
+                    'fare' => $currency . ' ' . number_format($ride->fare, 0),
+                    'fee'  => $currency . ' ' . number_format($ride->commission, 0),
+                ]) }}
+            @else
+                {{ __('The whole fare, :fare — your package covers the rest.', [
+                    'fare' => $currency . ' ' . number_format($ride->fare, 0),
+                ]) }}
+            @endif
         </div>
     </div>
 

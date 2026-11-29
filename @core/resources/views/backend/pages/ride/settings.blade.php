@@ -74,7 +74,6 @@
                             <div class="row">
                                 @php
                                     $other = [
-                                        'ride_commission_percent' => [__('Our commission (%)'), __('Taken from the fare. The rider keeps the rest.'), '0.01', 0, 100],
                                         'ride_search_radius_km'   => [__('Search radius (km)'), __('How far to look for a free rider.'), '0.1', 0.5, 100],
                                         'ride_request_timeout'    => [__('Seconds to accept'), __('How long a request stays open before it expires and the fare is returned.'), '1', 5, 300],
                                     ];

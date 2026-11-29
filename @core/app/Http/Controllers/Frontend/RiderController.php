@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Frontend;
 use App\Exceptions\RideException;
 use App\Http\Controllers\Controller;
 use App\Ride;
+use App\RidePackage;
 use App\Rider;
+use App\RideVehicleType;
 use App\Services\RideService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,7 +48,10 @@ class RiderController extends Controller
             return $this->storeApplication($request, $rider);
         }
 
-        return view('frontend.user.rider.apply', compact('rider'));
+        return view('frontend.user.rider.apply', [
+            'rider'      => $rider,
+            'categories' => RideVehicleType::active()->orderBy('sort_order')->orderBy('id')->get(),
+        ]);
     }
 
     protected function storeApplication(Request $request, ?Rider $rider)
@@ -57,6 +62,7 @@ class RiderController extends Controller
         $needs = fn (string $field) => (optional($rider)->{$field} ? 'nullable' : 'required') . '|' . self::DOC_RULES;
 
         $request->validate([
+            'vehicle_type_id'   => 'required|integer|exists:ride_vehicle_types,id',
             'full_name'         => 'required|string|max:191',
             'phone'             => 'required|string|max:50',
             'national_id'       => 'required|string|max:100',
@@ -74,6 +80,7 @@ class RiderController extends Controller
         ]);
 
         $data = $request->only([
+            'vehicle_type_id',
             'full_name', 'phone', 'national_id',
             'licence_number', 'licence_expiry', 'bike_plate', 'bike_model',
         ]);
@@ -159,12 +166,12 @@ class RiderController extends Controller
             'rider'      => $rider,
             'active'     => $active,
             'waiting'    => $waiting,
+            'subscription' => $rides->activeSubscriptionFor($rider),
             'fare'       => [
                 'base'       => (float) get_static_option('ride_base_fare'),
                 'per_km'     => (float) get_static_option('ride_price_per_km'),
                 'per_minute' => (float) get_static_option('ride_price_per_minute'),
                 'minimum'    => (float) get_static_option('ride_minimum_fare'),
-                'commission' => (float) get_static_option('ride_commission_percent'),
             ],
         ]);
     }
@@ -195,6 +202,19 @@ class RiderController extends Controller
         }
 
         $going = (bool) $request->boolean('online');
+
+        /*
+         * A rider with no package cannot be sent a trip, so letting them go
+         * online would put them on the map waiting for work that can never
+         * arrive. They are told why here instead of wondering.
+         */
+        if ($going && ! app(RideService::class)->activeSubscriptionFor($rider)) {
+            return response()->json([
+                'ok'      => false,
+                'online'  => false,
+                'message' => __('You need a package before you can go online.'),
+            ], 422);
+        }
 
         $update = ['is_online' => $going];
 
@@ -292,8 +312,7 @@ class RiderController extends Controller
      */
     private function offeredTrips(RideService $rides, Rider $rider)
     {
-        $cur        = $rides->currency();
-        $commission = (float) get_static_option('ride_commission_percent');
+        $cur = $rides->currency();
 
         return $rides->openRequestsFor($rider)->map(fn ($ride) => [
             'id'        => $ride->id,
@@ -303,7 +322,9 @@ class RiderController extends Controller
             'trip_km'   => (float) $ride->distance_km,
             'minutes'   => (int) $ride->duration_min,
             'fare'      => $cur . ' ' . number_format($ride->fare, 0),
-            'earning'   => $cur . ' ' . number_format($ride->fare * (1 - ($commission / 100)), 0),
+            // The fare is the rider's, whole: the platform is paid by the
+            // package, not by a share of the trip.
+            'earning'   => $cur . ' ' . number_format($ride->fare, 0),
             'passenger' => optional($ride->passenger)->name,
             // Who the rider would be carrying matters as much as where to.
             'standing'  => $rides->passengerStanding((int) $ride->passenger_id),
@@ -347,10 +368,7 @@ class RiderController extends Controller
             'ride'     => $ride,
             'standing' => $rides->passengerStanding((int) $ride->passenger_id),
             'currency' => $rides->currency(),
-            'earning'  => round(
-                $ride->fare * (1 - ((float) get_static_option('ride_commission_percent') / 100)),
-                2
-            ),
+            'earning'  => round($ride->fare, 2),
         ]);
     }
 
@@ -514,4 +532,49 @@ class RiderController extends Controller
                 ->paginate(15),
         ]);
     }
+    /* ------------------------------------------------------------ packages */
+
+    /**
+     * What this rider can buy, and what they are on.
+     *
+     * Only the rider's own category is shown. A package for a car is not a
+     * cheaper option for somebody on a motorbike, it is the wrong thing, and
+     * offering it would only invite the mistake.
+     */
+    public function packages()
+    {
+        $rider = $this->rider();
+        $rides = app(RideService::class);
+
+        return view('frontend.user.rider.packages', [
+            'rider'    => $rider,
+            'current'  => $rides->activeSubscriptionFor($rider),
+            'packages' => $rides->packagesFor($rider),
+            'category' => $rider->vehicleType,
+            'currency' => $rides->currency(),
+            'balance'  => $rides->walletBalance((int) $rider->user_id),
+        ]);
+    }
+
+    public function subscribe(Request $request, $id)
+    {
+        $rider   = $this->rider();
+        $package = RidePackage::findOrFail($id);
+
+        try {
+            $subscription = app(RideService::class)->subscribe($rider, $package);
+        } catch (RideException $e) {
+            toastr_error($e->getMessage());
+
+            return redirect()->route('rider.packages');
+        }
+
+        toastr_success(__('You are on :name. It runs until :date.', [
+            'name' => $subscription->package_name,
+            'date' => $subscription->ends_at->format('d M Y'),
+        ]));
+
+        return redirect()->route('rider.dashboard');
+    }
+
 }
