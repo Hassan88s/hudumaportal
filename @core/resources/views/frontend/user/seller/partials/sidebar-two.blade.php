@@ -83,10 +83,6 @@
                     <a href="{{ route('seller.payout') }}"> <i class="las la-dollar-sign"></i>{{ __('Payout History') }} </a>
                 </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/service-reviews*')) active @endif">
-                    <a href="{{ route('seller.service.review') }}"> <i class="lar la-star"></i>{{ __('Review') }}</a>
-                </li>
-
                 <li class="dashboard__bottom__list__item @if(request()->is('seller/all-tickets*')) active @endif">
                     <a href="{{ route('seller.support.ticket') }}"><i class="las la-ticket-alt"></i> {{ __('Support Ticket') }}</a>
                 </li>
@@ -148,24 +144,10 @@ $jobs = \Modules\JobPost\Entities\BuyerJob::where('status', 1)
                     <a href="{{ route('seller.project.all')}}"> <i class="las la-user"></i> {{__('Manage Projects')}} </a>
                 </li>
                 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/to-do-list*')) active @endif">
-                    <a href="{{ route('seller.todolist') }}"> <i class="las la-list"></i>{{ __('Todo List') }}</a>
-                </li>
-
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/seller-profile-verify*')) active @endif">
-                    <a href="{{ route('seller.profile.verify')}}"> <i class="las la-user"></i> {{__('Profile Verify')}} </a>
-                </li>
                 <li class="dashboard__bottom__list__item @if(request()->is('seller/account-settings*')) active @endif">
                     <a href="{{ route('seller.account.settings') }}"> <i class="las la-cog"></i> {{__('Settings')}} </a>
                 </li>
                
-
-                @if(!empty(get_static_option('google_map_settings')))
-                    <!--service zone set -->
-                    <li class="dashboard__bottom__list__item @if(request()->is('seller/seller-zone')) active @endif">
-                        <a href="{{ route('seller.service.zone') }}"> <i class="las la-map"></i>{{ __('Service Zone Settings') }} </a>
-                    </li>
-                @endif
 
                 <li class="dashboard__bottom__list__item">
                     <a href="{{ route('seller.logout')}}"> <i class="las la-sign-out-alt"></i> {{__('Log Out' )}} </a>

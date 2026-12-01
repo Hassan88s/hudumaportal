@@ -98,17 +98,11 @@
                 <li class="list @if(request()->is('seller/payout-request*')) active @endif">
                     <a href="{{ route('seller.payout') }}"> <i class="las la-dollar-sign"></i>{{ __('Payout History') }} </a>
                 </li>
-                <li class="list @if(request()->is('seller/service-reviews*')) active @endif">
-                    <a href="{{ route('seller.service.review') }}"> <i class="lar la-star"></i>{{ __('Review') }}</a>
-                </li>
                 <li class="list @if(request()->is('seller/all-tickets*')) active @endif">
                     <a href="{{ route('seller.support.ticket') }}"> <i class="las la-headset"></i>{{ __('Support Ticket') }}</a>
                 </li>
                 <li class="list @if(request()->is('seller/report/list*')) active @endif">
                     <a href="{{ route('seller.order.report.list')}}"> <i class="las la-user"></i> {{__('Reports List')}} </a>
-                </li>
-                <li class="list @if(request()->is('seller/to-do-list*')) active @endif">
-                    <a href="{{ route('seller.todolist') }}"> <i class="las la-list"></i>{{ __('Todo List') }}</a>
                 </li>
                 <li class="list @if(request()->is('seller/profile*')) active @endif">
                     <a href="{{ route('seller.profile')}}"> <i class="las la-user"></i> {{__('Profile')}} </a>
@@ -116,9 +110,6 @@
                 
                  <li class="list @if(request()->is('seller/project/all*')) active @endif">
                     <a href="{{ route('seller.project.all')}}"> <i class="las la-user"></i> {{__('Manage Projects')}} </a>
-                </li>
-                <li class="list @if(request()->is('seller/seller-profile-verify*')) active @endif">
-                    <a href="{{ route('seller.profile.verify')}}"> <i class="las la-user"></i> {{__('Profile Verify')}} </a>
                 </li>
                 <li class="list @if(request()->is('seller/account-settings*')) active @endif">
                     <a href="{{ route('seller.account.settings') }}"> <i class="las la-cog"></i> {{__('Settings')}} </a>

@@ -8,6 +8,47 @@
         img.no-image {
             width: 119px;
         }
+
+        .dashboard_accountProfile__btn {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            /* The theme sets flex-shrink:0 on this wrapper, so it never
+               narrows to its parent and its own wrap never engages -- the
+               row just pushes the page sideways on a phone instead. */
+            flex-shrink: 1;
+            min-width: 0;
+        }
+
+        .dashboard_accountProfile__btn .dashboard_table__title__btn {
+            white-space: nowrap;
+        }
+
+        .profile_quick_btn {
+            background-color: var(--qb-tone);
+            color: #fff;
+            border: 0;
+        }
+
+        .profile_quick_btn:hover,
+        .profile_quick_btn:focus {
+            background-color: var(--qb-tone);
+            color: #fff;
+            opacity: .88;
+        }
+
+        .profile_quick_btn--verify { --qb-tone: #1dbf73; }
+        .profile_quick_btn--review { --qb-tone: #f59e0b; }
+        .profile_quick_btn--todo   { --qb-tone: #8b5cf6; }
+        .profile_quick_btn--zone   { --qb-tone: #14b6a6; }
+
+        @media (max-width: 575px) {
+            .dashboard_accountProfile__btn .dashboard_table__title__btn {
+                flex: 1 1 auto;
+                text-align: center;
+            }
+        }
     </style>
 @endsection
 @section('content')
@@ -57,6 +98,31 @@
                                        data-bs-toggle="modal"
                                        data-bs-target="#editProfile"
                                     ><i class="fa-regular fa-pen-to-square"></i> {{ __('Edit Profile') }}</a>
+
+                                    {{--
+                                        These four used to sit in the sidebar. They belong to the
+                                        profile rather than to the day's work, so they are reached
+                                        from the profile instead of from a list the seller scrolls
+                                        past on every other screen.
+                                    --}}
+                                    <a href="{{ route('seller.profile.verify') }}"
+                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--verify radius-5"
+                                    ><i class="las la-user-check"></i> {{ __('Profile Verify') }}</a>
+
+                                    <a href="{{ route('seller.service.review') }}"
+                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--review radius-5"
+                                    ><i class="lar la-star"></i> {{ __('Review') }}</a>
+
+                                    <a href="{{ route('seller.todolist') }}"
+                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--todo radius-5"
+                                    ><i class="las la-list"></i> {{ __('Todo List') }}</a>
+
+                                    @if (! empty(get_static_option('google_map_settings')))
+                                        {{-- The zone map needs the map key, same as the sidebar item did. --}}
+                                        <a href="{{ route('seller.service.zone') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--zone radius-5"
+                                        ><i class="las la-map"></i> {{ __('Service Zone') }}</a>
+                                    @endif
                                 </div>
                             </div>
                             <div class="dashboard_accountProfile__inner profile_border_top">
