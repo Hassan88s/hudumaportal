@@ -17,17 +17,11 @@
                     <a href="{{ route('buyer.dashboard') }}"><i class="las la-chart-bar"></i> {{ __('Dashboard') }}</a>
                 </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('buyer/earn*')) active @endif">
-                    <a href="{{ route('buyer.earn') }}"><i class="las la-gift"></i> {{ __('Earn (Refer & Rewards)') }}</a>
-                </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('buyer/champions*')) active @endif">
-                    <a href="{{ route('buyer.champions') }}"><i class="las la-trophy"></i> {{ __('Huduma Champions') }}</a>
-                </li>
 
                 @if((int) (Auth::guard('web')->user()->user_type ?? 1) !== 0)
                 <li class="dashboard__bottom__list__item @if(request()->is('buyer/getting-started*')) active @endif">
-                    <a href="{{ route('buyer.onboarding') }}"><i class="las la-flag-checkered"></i> {{ __('Getting Started') }}</a>
+                    <a href="{{ route('buyer.onboarding') }}"><i class="las la-gift"></i> {{ __('Rewards') }}</a>
                 </li>
                 @endif
 
@@ -71,9 +65,6 @@
                     <a href="{{ route('buyer.order.report.list')}}"> <i class="las la-file-alt"></i> {{__('Reports List')}} </a>
                 </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('buyer/spin-rewards*')) active @endif">
-                    <a href="{{ route('buyer.spin.rewards') }}"><i class="las la-gift"></i> {{ __('Spin & Win Rewards') }}</a>
-                </li>
 
 
                 @if(moduleExists('Wallet'))

@@ -16,6 +16,20 @@
         .ob-done{display:inline-block;background:#dcfce7;color:#166534;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;margin-left:8px;vertical-align:middle}
         .ob-todo{display:inline-block;background:#fef3c7;color:#92400e;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;margin-left:8px;vertical-align:middle}
         .ob-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}
+
+        .ob-quick{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
+        .ob-quick a{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:12px;
+            font-weight:700;font-size:14px;text-decoration:none;color:#fff;background:var(--qt);
+            transition:opacity .15s ease}
+        .ob-quick a:hover{opacity:.88;color:#fff}
+        .ob-quick a i{font-size:18px}
+        .ob-quick .qt-earn{--qt:#ff6b3d}
+        .ob-quick .qt-champ{--qt:#8b5cf6}
+        .ob-quick .qt-spin{--qt:#1dbf73}
+
+        @media (max-width:575px){
+            .ob-quick a{flex:1 1 auto;justify-content:center}
+        }
     </style>
 
     <div class="dashboard__right">
@@ -36,6 +50,23 @@
                                 : __('Finish the tutorial to earn +:n HP in the Huduma Client League.', ['n' => $reward]) }}
                         @endif
                     </div>
+                </div>
+
+                {{--
+                    Earn, Champions and Spin used to be three separate sidebar
+                    entries. They are all rewards, and this is the rewards page,
+                    so they are reached from here instead.
+                --}}
+                <div class="ob-quick">
+                    <a class="qt-earn" href="{{ $isSeller ? route('seller.earn') : route('buyer.earn') }}">
+                        <i class="las la-gift"></i> {{ __('Earn (Refer & Rewards)') }}
+                    </a>
+                    <a class="qt-champ" href="{{ $isSeller ? route('seller.champions') : route('buyer.champions') }}">
+                        <i class="las la-trophy"></i> {{ __('Huduma Champions') }}
+                    </a>
+                    <a class="qt-spin" href="{{ $isSeller ? route('seller.spin.rewards') : route('buyer.spin.rewards') }}">
+                        <i class="las la-dice"></i> {{ __('Spin & Win Rewards') }}
+                    </a>
                 </div>
 
                 <div class="hc-card" style="max-width:720px">

@@ -17,17 +17,11 @@
                     <a href="{{ route('seller.dashboard') }}"><i class="las la-chart-bar"></i> {{ __('Dashboard') }}</a>
                 </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/earn*')) active @endif">
-                    <a href="{{ route('seller.earn') }}"><i class="las la-gift"></i> {{ __('Earn (Refer & Rewards)') }}</a>
-                </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/champions*')) active @endif">
-                    <a href="{{ route('seller.champions') }}"><i class="las la-trophy"></i> {{ __('Huduma Champions') }}</a>
-                </li>
 
                 @if((int) (Auth::guard('web')->user()->user_type ?? 1) === 0)
                 <li class="dashboard__bottom__list__item @if(request()->is('seller/getting-started*')) active @endif">
-                    <a href="{{ route('seller.onboarding') }}"><i class="las la-flag-checkered"></i> {{ __('Getting Started') }}</a>
+                    <a href="{{ route('seller.onboarding') }}"><i class="las la-gift"></i> {{ __('Rewards') }}</a>
                 </li>
                 @endif
 
@@ -96,9 +90,6 @@
                     <a href="{{ route('seller.order.report.list')}}"> <i class="las la-file-alt"></i> {{__('Reports List')}} </a>
                 </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/spin-rewards*')) active @endif">
-                    <a href="{{ route('seller.spin.rewards') }}"><i class="las la-gift"></i> {{ __('Spin & Win Rewards') }}</a>
-                </li>
                 
                   <li class="dashboard__bottom__list__item @if(request()->is('seller/job-alert-subscribe')) active @endif">
                     <a href="{{ route('seller.job.alert.subscribe')}}"> <i class="las la-bell"></i> {{__('Job Alert Subscription')}} </a>
