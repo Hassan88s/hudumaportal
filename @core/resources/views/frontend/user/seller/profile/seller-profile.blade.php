@@ -10,10 +10,7 @@
         }
 
         .dashboard_accountProfile__btn {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            align-items: center;
+            display: block;
             /* The theme sets flex-shrink:0 on this wrapper, so it never
                narrows to its parent and its own wrap never engages -- the
                row just pushes the page sideways on a phone instead. */
@@ -21,8 +18,54 @@
             min-width: 0;
         }
 
+        /*
+         * Two rows rather than one long one. The top row is the shopfront --
+         * everything a buyer ends up looking at -- and the bottom row is the
+         * back office. Ten buttons in a single line is a wall nobody reads to
+         * the end of.
+         */
+        .profile_quick_row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            min-width: 0;
+        }
+
+        .profile_quick_row + .profile_quick_row {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #eef0f3;
+        }
+
+        .profile_quick_row__label {
+            flex: 1 1 100%;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .5px;
+            text-transform: uppercase;
+            color: #9aa3af;
+            margin-bottom: 2px;
+        }
+
         .dashboard_accountProfile__btn .dashboard_table__title__btn {
             white-space: nowrap;
+        }
+
+        /* The only button that leaves the dashboard for the public site, so
+           it is outlined rather than filled: worth noticing before clicking. */
+        .dashboard_accountProfile__btn .profile_quick_btn--public {
+            background-color: transparent;
+            color: #1f2733;
+            border: 1px solid #cbd3dd;
+        }
+
+        .dashboard_accountProfile__btn .profile_quick_btn--public:hover,
+        .dashboard_accountProfile__btn .profile_quick_btn--public:focus {
+            background-color: #1f2733;
+            border-color: #1f2733;
+            color: #fff;
+            opacity: 1;
         }
 
         .profile_quick_btn {
@@ -41,8 +84,11 @@
         .profile_quick_btn--verify { --qb-tone: #1dbf73; }
         .profile_quick_btn--review { --qb-tone: #f59e0b; }
         .profile_quick_btn--todo   { --qb-tone: #8b5cf6; }
-        .profile_quick_btn--zone   { --qb-tone: #14b6a6; }
-        .profile_quick_btn--settings { --qb-tone: #64748b; }
+        .profile_quick_btn--zone      { --qb-tone: #14b6a6; }
+        .profile_quick_btn--settings  { --qb-tone: #64748b; }
+        .profile_quick_btn--portfolio { --qb-tone: #0ea5e9; }
+        .profile_quick_btn--projects  { --qb-tone: #6366f1; }
+        .profile_quick_btn--avail     { --qb-tone: #ec4899; }
 
         @media (max-width: 575px) {
             .dashboard_accountProfile__btn .dashboard_table__title__btn {
@@ -95,39 +141,60 @@
                                     </div>
                                 </div>
                                 <div class="dashboard_accountProfile__btn">
-                                    <a href="#0" class="dashboard_table__title__btn btn-bg-1 radius-5 edit_buyer_profile"
-                                       data-bs-toggle="modal"
-                                       data-bs-target="#editProfile"
-                                    ><i class="fa-regular fa-pen-to-square"></i> {{ __('Edit Profile') }}</a>
+                                    {{-- What a buyer ends up looking at. --}}
+                                    <div class="profile_quick_row">
+                                        <span class="profile_quick_row__label">{{ __('Your public face') }}</span>
 
-                                    {{--
-                                        These four used to sit in the sidebar. They belong to the
-                                        profile rather than to the day's work, so they are reached
-                                        from the profile instead of from a list the seller scrolls
-                                        past on every other screen.
-                                    --}}
-                                    <a href="{{ route('seller.profile.verify') }}"
-                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--verify radius-5"
-                                    ><i class="las la-user-check"></i> {{ __('Profile Verify') }}</a>
+                                        <a href="{{ route('about.seller.profile', Auth::guard('web')->user()->username) }}"
+                                           target="_blank" rel="noopener"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--public radius-5"
+                                        ><i class="las la-external-link-alt"></i> {{ __('View Public Profile') }}</a>
 
-                                    <a href="{{ route('seller.service.review') }}"
-                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--review radius-5"
-                                    ><i class="lar la-star"></i> {{ __('Review') }}</a>
+                                        <a href="#0" class="dashboard_table__title__btn btn-bg-1 radius-5 edit_buyer_profile"
+                                           data-bs-toggle="modal"
+                                           data-bs-target="#editProfile"
+                                        ><i class="fa-regular fa-pen-to-square"></i> {{ __('Edit Profile') }}</a>
 
-                                    <a href="{{ route('seller.todolist') }}"
-                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--todo radius-5"
-                                    ><i class="las la-list"></i> {{ __('Todo List') }}</a>
+                                        <a href="{{ route('seller.portfolio.all') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--portfolio radius-5"
+                                        ><i class="las la-images"></i> {{ __('Portfolio') }}</a>
 
-                                    <a href="{{ route('seller.account.settings') }}"
-                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--settings radius-5"
-                                    ><i class="las la-cog"></i> {{ __('Settings') }}</a>
+                                        <a href="{{ route('seller.project.all') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--projects radius-5"
+                                        ><i class="las la-folder-open"></i> {{ __('Manage Projects') }}</a>
 
-                                    @if (! empty(get_static_option('google_map_settings')))
-                                        {{-- The zone map needs the map key, same as the sidebar item did. --}}
-                                        <a href="{{ route('seller.service.zone') }}"
-                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--zone radius-5"
-                                        ><i class="las la-map"></i> {{ __('Service Zone') }}</a>
-                                    @endif
+                                        <a href="{{ route('seller.service.review') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--review radius-5"
+                                        ><i class="lar la-star"></i> {{ __('Review') }}</a>
+                                    </div>
+
+                                    {{-- Things only the seller ever sees. --}}
+                                    <div class="profile_quick_row">
+                                        <span class="profile_quick_row__label">{{ __('Running your account') }}</span>
+
+                                        <a href="{{ route('seller.profile.verify') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--verify radius-5"
+                                        ><i class="las la-user-check"></i> {{ __('Profile Verify') }}</a>
+
+                                        <a href="{{ route('seller.availability') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--avail radius-5"
+                                        ><i class="las la-clock"></i> {{ __('My Availability') }}</a>
+
+                                        @if (! empty(get_static_option('google_map_settings')))
+                                            {{-- The zone map needs the map key, same as the sidebar item did. --}}
+                                            <a href="{{ route('seller.service.zone') }}"
+                                               class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--zone radius-5"
+                                            ><i class="las la-map"></i> {{ __('Service Zone') }}</a>
+                                        @endif
+
+                                        <a href="{{ route('seller.todolist') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--todo radius-5"
+                                        ><i class="las la-list"></i> {{ __('Todo List') }}</a>
+
+                                        <a href="{{ route('seller.account.settings') }}"
+                                           class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--settings radius-5"
+                                        ><i class="las la-cog"></i> {{ __('Settings') }}</a>
+                                    </div>
                                 </div>
                             </div>
                             <div class="dashboard_accountProfile__inner profile_border_top">
