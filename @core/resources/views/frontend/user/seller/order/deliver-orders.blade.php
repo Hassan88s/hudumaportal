@@ -1,21 +1,14 @@
-@extends('frontend.user.seller.seller-master')
+@extends('frontend.user.buyer.buyer-master')
 @section('site-title')
     {{ __('Delivered Orders') }}
 @endsection
 @section('content')
     <x-frontend.seller-buyer-preloader/>
-    <!-- Dashboard area Starts -->
-    <div class="body-overlay"></div>
-    <div class="dashboard-area dashboard-padding">
-        <div class="container-fluid">
-            <div class="dashboard-contents-wrapper">
-                <div class="dashboard-icon">
-                    <div class="sidebar-icon">
-                        <i class="las la-bars"></i>
-                    </div>
-                </div>
-                @include('frontend.user.seller.partials.sidebar')
-                <div class="dashboard-right">
+    @include('frontend.user.seller.partials.sidebar-two')
+    <div class="dashboard__right">
+        @include('frontend.user.buyer.header.buyer-header')
+        <div class="dashboard__body">
+            <div class="dashboard__inner">
                     <div class="row">
                         <div class="col-lg-12">
                             <div class="dashboard-settings margin-top-40">
@@ -109,7 +102,6 @@
                 </div>
             </div>
         </div>
-    </div>
 
     <!--Status Modal -->
     <div class="modal fade" id="editStatusModal" tabindex="-1" role="dialog" aria-labelledby="editModal"
