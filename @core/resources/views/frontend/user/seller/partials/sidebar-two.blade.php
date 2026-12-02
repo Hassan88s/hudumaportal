@@ -45,15 +45,6 @@
                 <li class="dashboard__bottom__list__item @if(request()->is('seller/services*') || request()->is('seller/add-services*') || request()->is('seller/service-attributes*') || request()->is('seller/edit-services*') || request()->is('seller/edit-service-attributes*') || request()->is('seller/add-service-attributes-by-id*')) active @endif">
                     <a href="{{ route('seller.services') }}"> <i class="las la-cogs"></i>{{ __('Services') }} </a>
                 </li>
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/coupons*')) active @endif">
-                    <a href="{{ route('seller.service.coupon') }}"> <i class="las la-gifts"></i> {{__('Service Coupons')}} </a>
-                </li>
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/availability*') || request()->is('seller/days*') || request()->is('seller/schedules*') || request()->is('seller/add-day*') || request()->is('seller/add-schedule*')) active @endif">
-                    <a href="{{ route('seller.availability') }}"> <i class="las la-calendar-check"></i> {{ __('My Availability') }} </a>
-                </li>
-                 <li class="dashboard__bottom__list__item @if(request()->is('seller/Custom*')) active @endif">
-                    <a href="{{ route('seller.Custom') }}"> <i class="las la-briefcase"></i> {{ __('Custom Service') }} </a>
-                </li>
 
                 <li class="dashboard__bottom__list__item @if(request()->is('seller/pending-orders')) active @endif">
                     <a href="{{ route('seller.pending.orders') }}"> <i class="las la-tasks"></i> {{ __('Order Pending') }} </a>
@@ -131,13 +122,7 @@ $jobs = \Modules\JobPost\Entities\BuyerJob::where('status', 1)
                  
                     </li>
                     
-                    <li class="dashboard__bottom__list__item @if(request()->is('seller/project/all')) active @endif  ">
-                    <a href="{{ route('seller.project.all')}}"> <i class="las la-user"></i> {{__('Manage Projects')}} </a>
-                </li>
                 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/account-settings*')) active @endif">
-                    <a href="{{ route('seller.account.settings') }}"> <i class="las la-cog"></i> {{__('Settings')}} </a>
-                </li>
                
 
                 <li class="dashboard__bottom__list__item">

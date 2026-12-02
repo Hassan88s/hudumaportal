@@ -51,9 +51,6 @@
                 @endif
 
                 @include('frontend.partials.ride-nav', ['listClass' => 'list'])
-                <li class="list @if(request()->is('seller/coupons*')) active @endif">
-                    <a href="{{ route('seller.service.coupon') }}"> <i class="las la-gifts"></i> {{__('Service Coupons')}} </a>
-                </li>
                 <li class="list @if(request()->is('seller/services*') || request()->is('seller/add-services*') || request()->is('seller/service-attributes*') || request()->is('seller/edit-services*') || request()->is('seller/edit-service-attributes*') || request()->is('seller/add-service-attributes-by-id*')) active @endif">
                     <a href="{{ route('seller.services') }}"> <i class="las la-cogs"></i>{{ __('Services') }} </a>
                 </li>
@@ -108,12 +105,6 @@
                     <a href="{{ route('seller.profile')}}"> <i class="las la-user"></i> {{__('Profile')}} </a>
                 </li>
                 
-                 <li class="list @if(request()->is('seller/project/all*')) active @endif">
-                    <a href="{{ route('seller.project.all')}}"> <i class="las la-user"></i> {{__('Manage Projects')}} </a>
-                </li>
-                <li class="list @if(request()->is('seller/account-settings*')) active @endif">
-                    <a href="{{ route('seller.account.settings') }}"> <i class="las la-cog"></i> {{__('Settings')}} </a>
-                </li>
                 <li class="list">
                     <a href="{{ route('seller.logout')}}"> <i class="las la-sign-out-alt"></i> {{__('Log Out' )}} </a>
                 </li>
