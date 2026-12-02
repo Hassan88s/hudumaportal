@@ -42,6 +42,7 @@
         .profile_quick_btn--review { --qb-tone: #f59e0b; }
         .profile_quick_btn--todo   { --qb-tone: #8b5cf6; }
         .profile_quick_btn--zone   { --qb-tone: #14b6a6; }
+        .profile_quick_btn--settings { --qb-tone: #64748b; }
 
         @media (max-width: 575px) {
             .dashboard_accountProfile__btn .dashboard_table__title__btn {
@@ -116,6 +117,10 @@
                                     <a href="{{ route('seller.todolist') }}"
                                        class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--todo radius-5"
                                     ><i class="las la-list"></i> {{ __('Todo List') }}</a>
+
+                                    <a href="{{ route('seller.account.settings') }}"
+                                       class="dashboard_table__title__btn profile_quick_btn profile_quick_btn--settings radius-5"
+                                    ><i class="las la-cog"></i> {{ __('Settings') }}</a>
 
                                     @if (! empty(get_static_option('google_map_settings')))
                                         {{-- The zone map needs the map key, same as the sidebar item did. --}}
