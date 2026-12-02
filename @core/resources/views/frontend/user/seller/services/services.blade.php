@@ -12,6 +12,63 @@
                 <x-msg.error/>
                 <x-msg.success/>
 
+                {{--
+                    Coupons, availability and custom offers all shape what a
+                    seller is selling, so they sit with the services rather
+                    than three separate stops in the sidebar.
+                --}}
+                <style>
+                    .svc_quick {
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: 10px;
+                        align-items: center;
+                        margin-bottom: 18px;
+                        min-width: 0;
+                    }
+
+                    .svc_quick a {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 8px;
+                        padding: 10px 18px;
+                        border-radius: 10px;
+                        font-weight: 600;
+                        font-size: 14px;
+                        line-height: 20px;
+                        text-decoration: none;
+                        white-space: nowrap;
+                        color: #fff;
+                        background-color: var(--sq-tone);
+                        transition: opacity .15s ease;
+                    }
+
+                    .svc_quick a:hover,
+                    .svc_quick a:focus { opacity: .88; color: #fff; }
+
+                    .svc_quick a i { font-size: 18px; }
+
+                    .svc_quick .sq-coupon { --sq-tone: #f59e0b; }
+                    .svc_quick .sq-avail  { --sq-tone: #ec4899; }
+                    .svc_quick .sq-custom { --sq-tone: #6366f1; }
+
+                    @media (max-width: 575px) {
+                        .svc_quick a { flex: 1 1 auto; justify-content: center; }
+                    }
+                </style>
+
+                <div class="svc_quick">
+                    <a class="sq-coupon" href="{{ route('seller.service.coupon') }}">
+                        <i class="las la-tags"></i> {{ __('Service Coupons') }}
+                    </a>
+                    <a class="sq-avail" href="{{ route('seller.availability') }}">
+                        <i class="las la-clock"></i> {{ __('My Availability') }}
+                    </a>
+                    <a class="sq-custom" href="{{ route('seller.Custom') }}">
+                        <i class="las la-briefcase"></i> {{ __('Custom Service') }}
+                    </a>
+                </div>
+
                 <!-- search section start-->
                 <div class="dashboard__inner__item dashboard_border padding-20 radius-10 bg-white">
                     <div class="dashboard__wallet">
