@@ -166,6 +166,9 @@ Route::group(['prefix'=>'seller','middleware'=>['auth','inactiveuser','BuyerChec
     Route::get('orders/job/cancel-orders','Frontend\SellerController@cancelJobOrders')->name('seller.job.cancel.orders');
 
 
+    // One page gathering every order and job destination.
+    Route::get('/manage-orders-jobs','Frontend\SellerController@manageOrdersJobs')->name('seller.manage.orders.jobs');
+
     Route::get('pending-orders','Frontend\SellerController@pendingOrders')->name('seller.pending.orders');
     Route::post('/order-delete/{id}','Frontend\SellerController@orderDelete')->name('seller.order.delete');
 

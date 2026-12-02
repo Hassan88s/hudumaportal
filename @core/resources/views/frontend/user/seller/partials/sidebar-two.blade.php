@@ -46,19 +46,25 @@
                     <a href="{{ route('seller.services') }}"> <i class="las la-cogs"></i>{{ __('Services') }} </a>
                 </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/pending-orders')) active @endif">
-                    <a href="{{ route('seller.pending.orders') }}"> <i class="las la-tasks"></i> {{ __('Order Pending') }} </a>
+                @php
+                    $pendingJobCount = 0;
+                    if (moduleExists('JobPost')) {
+                        $pendingJobCount = \Modules\JobPost\Entities\BuyerJob::where('status', 1)
+                            ->where('is_job_on', 1)
+                            ->where('dead_line', '>=', date('Y-m-d H:i:s'))
+                            ->whereDoesntHave('sellerViewJobs', function ($list) {
+                                $list->where('seller_id', Auth::guard('web')->user()->id);
+                            })
+                            ->count();
+                    }
+                @endphp
+                <li class="dashboard__bottom__list__item @if(request()->is('seller/manage-orders-jobs*')) active @endif">
+                    <a href="{{ route('seller.manage.orders.jobs') }}"> <i class="las la-clipboard-list"></i> {{ __('Manage Orders & Jobs') }}
+                        @if ($pendingJobCount)
+                            <span class="badge badge-danger" style="color: #2163b3; border: solid 2px">{{ $pendingJobCount }}</span>
+                        @endif
+                    </a>
                 </li>
-
-                <!--<li class="dashboard__bottom__list__item @if(request()->is('seller/orders*')) active @endif">-->
-                <!--    <a href="{{ route('seller.orders') }}"><i class="las la-list-alt"></i> {{ __('All Service Orders') }} </a>-->
-                <!--</li>-->
-
-                <!--@if(moduleExists('JobPost'))-->
-                <!--    <li class="dashboard__bottom__list__item @if(request()->is('seller/job-orders*')) active @endif">-->
-                <!--        <a href="{{ route('seller.job.orders') }}"> <i class="las la-bars"></i> {{ __('All Job Orders') }}</a>-->
-                <!--    </li>-->
-                <!--@endif-->
 
                 <li class="dashboard__bottom__list__item @if(request()->is('seller/notification/all-notifications*')) active @endif">
                     <a href="{{ route('seller.notification.all') }}"><i class="las la-bell"></i> {{ __('All Notifications') }}</a>
@@ -77,14 +83,8 @@
                     <a href="{{ route('seller.start.stream') }}"><i class="las la-video"></i> {{ __('Start Streaming') }}</a>
                 </li>
 
-                <li class="dashboard__bottom__list__item @if(request()->is('seller/order/report/list*')) active @endif">
-                    <a href="{{ route('seller.order.report.list')}}"> <i class="las la-file-alt"></i> {{__('Reports List')}} </a>
-                </li>
 
                 
-                  <li class="dashboard__bottom__list__item @if(request()->is('seller/job-alert-subscribe')) active @endif">
-                    <a href="{{ route('seller.job.alert.subscribe')}}"> <i class="las la-bell"></i> {{__('Job Alert Subscription')}} </a>
-                </li>
 
 
                 @if(moduleExists('Wallet'))
@@ -95,32 +95,7 @@
 
                 @include('frontend.partials.ride-nav', ['listClass' => 'dashboard__bottom__list__item'])
 
-                @if(moduleExists('JobPost'))
-                    @php
-            
-            $current_date = date('Y-m-d H:i:s'); 
-
-$jobs = \Modules\JobPost\Entities\BuyerJob::where('status', 1)
-    ->where('is_job_on', 1)
-    ->where('dead_line', '>=', $current_date)
-    ->whereDoesntHave('sellerViewJobs', function ($list) {
-        $list->where('seller_id', Auth::guard('web')->user()->id);
-    })
-    ->count();
-
-            
-                    @endphp
-                    <li class="dashboard__bottom__list__item @if(request()->is('seller/job/notification/new/jobs*')) active @endif">
-                        <a href="{{ route('seller.new.jobs') }}"> <i class="las la-briefcase"></i> {{__('New Jobs')}}
-                            <span class="badge badge-danger" style="color: #2163b3; border: solid 2px">{{ $jobs }}</span></a>
-                    </li>
-                    <li class="dashboard__bottom__list__item @if(request()->is('seller/job/request/*')) active @endif">
-                        <a href="{{ route('seller.all.jobs.request') }}"> <i class="las la-briefcase"></i> {{__('All Jobs Request')}} </a>
-                    </li>
-                   
-                @endif
                  
-                    </li>
                     
                 
                

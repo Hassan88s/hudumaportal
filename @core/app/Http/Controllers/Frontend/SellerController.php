@@ -4455,4 +4455,28 @@ $remaning_balance = $remaning_balance + $partial_payment_sum;
                     }
 
 
+    /**
+     * Every order and job destination on one page.
+     *
+     * The sidebar listed these separately, which made it long without making
+     * any of them easier to find. The unseen-jobs count is worked out here
+     * rather than in the view, which is where the sidebar had it.
+     */
+    public function manageOrdersJobs()
+    {
+        $newJobs = 0;
+
+        if (moduleExists('JobPost')) {
+            $newJobs = \Modules\JobPost\Entities\BuyerJob::where('status', 1)
+                ->where('is_job_on', 1)
+                ->where('dead_line', '>=', date('Y-m-d H:i:s'))
+                ->whereDoesntHave('sellerViewJobs', function ($list) {
+                    $list->where('seller_id', Auth::guard('web')->user()->id);
+                })
+                ->count();
+        }
+
+        return view('frontend.user.seller.manage.orders-jobs', compact('newJobs'));
+    }
+
 }
