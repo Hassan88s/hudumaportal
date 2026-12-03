@@ -269,15 +269,22 @@ class RiderController extends Controller
         $going = (bool) $request->boolean('online');
 
         /*
-         * A rider with no package cannot be sent a trip, so letting them go
-         * online would put them on the map waiting for work that can never
-         * arrive. They are told why here instead of wondering.
+         * A rider who cannot be sent a trip should not be put on the map
+         * waiting for work that can never arrive.
+         *
+         * This asked for a package, which was right only while a package was
+         * the only way to ride. An approved rider has their free trips from
+         * the moment we approve them and has nothing to buy yet, so asking
+         * them to subscribe first shut them out of the trial entirely.
+         * canRide() answers for both, and says which one has run out.
          */
-        if ($going && ! app(RideService::class)->activeSubscriptionFor($rider)) {
+        $entitlement = app(RideService::class)->canRide($rider);
+
+        if ($going && ! $entitlement['allowed']) {
             return response()->json([
                 'ok'      => false,
                 'online'  => false,
-                'message' => __('You need a package before you can go online.'),
+                'message' => $entitlement['reason'] ?: __('You cannot go online right now.'),
             ], 422);
         }
 
