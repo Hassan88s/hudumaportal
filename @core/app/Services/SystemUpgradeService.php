@@ -761,6 +761,126 @@ class SystemUpgradeService
                 },
             ],
 
+            'ride_free_trial_columns' => [
+                'title' => 'Rides: free trips and a rider\'s own prices',
+                'run'   => function () {
+                    /*
+                     * A rider takes a few trips before they have to buy
+                     * anything, counted here rather than inferred from
+                     * total_trips, which also counts trips taken on a package.
+                     *
+                     * base_fare and per_km are what the rider charges, used to
+                     * price the offers they send. Null means they have not set
+                     * one and the platform's rates stand.
+                     */
+                    if (Schema::hasColumn('riders', 'free_rides_used')) {
+                        return null;
+                    }
+
+                    DB::statement("
+                        ALTER TABLE `riders`
+                          ADD COLUMN `free_rides_used` INT NOT NULL DEFAULT 0 AFTER `total_trips`,
+                          ADD COLUMN `base_fare`       DECIMAL(12,2) NULL DEFAULT NULL AFTER `free_rides_used`,
+                          ADD COLUMN `per_km`          DECIMAL(12,2) NULL DEFAULT NULL AFTER `base_fare`,
+                          ADD COLUMN `pricing_set_at`  TIMESTAMP NULL DEFAULT NULL AFTER `per_km`
+                    ");
+
+                    /*
+                     * Riders already carrying passengers have had their free
+                     * trips. The trial is for somebody starting out, not a
+                     * gift to everyone already working.
+                     */
+                    $backfilled = DB::table('riders')
+                        ->where('total_trips', '>', 0)
+                        ->update(['free_rides_used' => DB::raw('LEAST(total_trips, 3)')]);
+
+                    return 'added free_rides_used and rider pricing'
+                        . ($backfilled ? ', spent the trial for ' . $backfilled . ' working rider(s)' : '');
+                },
+            ],
+
+            'ride_offer_columns' => [
+                'title' => 'Rides: the estimate held, and the offer accepted',
+                'run'   => function () {
+                    /*
+                     * `fare` is what will be charged, which with offers is
+                     * whatever the passenger accepted. estimate_fare keeps the
+                     * platform's figure, which is what was actually held from
+                     * the wallet at booking — the difference between the two
+                     * is what gets settled when an offer is taken.
+                     */
+                    if (Schema::hasColumn('rides', 'estimate_fare')) {
+                        return null;
+                    }
+
+                    DB::statement("
+                        ALTER TABLE `rides`
+                          ADD COLUMN `estimate_fare` DECIMAL(12,2) NULL DEFAULT NULL
+                               COMMENT 'the platform quote held at booking, before any offer' AFTER `fare`,
+                          ADD COLUMN `accepted_offer_id` BIGINT UNSIGNED NULL DEFAULT NULL
+                               COMMENT 'ride_offers.id the passenger chose' AFTER `estimate_fare`
+                    ");
+
+                    // Trips booked before offers existed were charged the
+                    // estimate, so for them the two figures are the same.
+                    // Without this they read as though nothing was held.
+                    $filled = DB::table('rides')->whereNull('estimate_fare')
+                        ->update(['estimate_fare' => DB::raw('fare')]);
+
+                    return 'added estimate_fare and accepted_offer_id'
+                        . ($filled ? ', backfilled ' . $filled . ' trip(s)' : '');
+                },
+            ],
+
+            'ride_offers_table' => [
+                'title' => 'Rides: prices riders offer passengers',
+                'run'   => function () {
+                    if (Schema::hasTable('ride_offers')) {
+                        return null;
+                    }
+
+                    DB::statement("
+                        CREATE TABLE `ride_offers` (
+                          `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                          `ride_id`    BIGINT UNSIGNED NOT NULL,
+                          `rider_id`   BIGINT UNSIGNED NOT NULL,
+                          `fare`       DECIMAL(12,2) NOT NULL COMMENT 'what this rider will carry the trip for',
+                          `note`       VARCHAR(255) NULL DEFAULT NULL,
+                          `eta_min`    INT NULL DEFAULT NULL COMMENT 'minutes to the pick-up, as the rider claims',
+                          `status`     TINYINT(1) NOT NULL DEFAULT 0
+                                       COMMENT '0 pending, 1 accepted, 2 declined, 3 withdrawn, 4 trip closed',
+                          `created_at` TIMESTAMP NULL DEFAULT NULL,
+                          `updated_at` TIMESTAMP NULL DEFAULT NULL,
+                          PRIMARY KEY (`id`),
+                          UNIQUE KEY `ride_offers_ride_rider_unique` (`ride_id`, `rider_id`),
+                          KEY `ride_offers_ride_status_idx` (`ride_id`, `status`),
+                          KEY `ride_offers_rider_status_idx` (`rider_id`, `status`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    ");
+
+                    return 'created ride_offers';
+                },
+            ],
+
+            'ride_offer_settings' => [
+                'title' => 'Rides: trial length and how far an offer may stray',
+                'run'   => function () {
+                    /*
+                     * The two multipliers bound an offer against the platform
+                     * estimate. Without a floor a rider can offer to carry
+                     * somebody for nothing and press for cash on arrival;
+                     * without a ceiling a rider who happens to be the only one
+                     * nearby can name any price at all.
+                     */
+                    return $this->ensureOptions([
+                        'ride_free_trial_rides'      => '3',
+                        'ride_rider_pricing_enabled' => '1',
+                        'ride_offer_min_multiplier'  => '0.60',
+                        'ride_offer_max_multiplier'  => '1.60',
+                    ]);
+                },
+            ],
+
             'ride_rating_settings' => [
                 'title' => 'Rides: when a rating is poor enough to flag',
                 'run'   => function () {
