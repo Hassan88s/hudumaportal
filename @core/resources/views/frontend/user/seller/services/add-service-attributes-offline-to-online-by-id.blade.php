@@ -4,6 +4,7 @@
 @endsection
 
 @section('style')
+    @include('frontend.user.seller.partials.seller-form-style')
     <x-media.css/>
 @endsection
 

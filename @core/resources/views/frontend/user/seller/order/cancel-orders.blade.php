@@ -2,6 +2,10 @@
 @section('site-title')
     {{ __('Cancelled Orders') }}
 @endsection
+@section('style')
+    @include('frontend.user.seller.partials.order-tabs-style')
+@endsection
+
 @section('content')
 
     <x-frontend.seller-buyer-preloader/>
@@ -11,23 +15,19 @@
         @include('frontend.user.buyer.header.buyer-header')
         <div class="dashboard__body">
             <div class="dashboard__inner">
-                    <div class="row">
-                        <div class="col-lg-12">
-                            <div class="dashboard-settings margin-top-40">
-                                <h2 class="dashboards-title">{{ __('Order Status') }}</h2>
-                            </div>
-                        </div>
+                <div class="dashboard__inner__item dashboard_border padding-20 radius-10 bg-white">
+                    <h4 class="dashboards-title mb-3">{{ __('Order Status') }}</h4>
+
+                    <div class="order_tabs">
+                        <ul class="order_tabs__list">
+                            @include('frontend.user.seller.partials.tab-list')
+                        </ul>
                     </div>
-                    <div class="row">
-                        <div class="col-lg-12 margin-top-40">
-                            <div class="dashboard-status-list">
-                                <ul class="tabs status-order-list margin-bottom-10">
-                               @include('frontend.user.seller.partials.tab-list')
-                                </ul>
-                            </div>
-                            <div>
-                                <div class="table-responsive table-responsive--md">
-                                    <table id="cancel_order_table" class="custom--table">
+
+                    {{-- custom--table belongs on the wrapper: the theme
+                         styles it as `.custom--table table`. --}}
+                    <div class="dashboard_table__main custom--table mt-4">
+                        <table id="cancel_order_table">
                                         <thead>
                                             <tr>
                                                 <th> {{ __('Order ID') }} </th>
@@ -90,19 +90,18 @@
                                                 </tr>
                                             @endforeach
                                         </tbody>
-                                    </table>
-                                </div>
-                                <div class="blog-pagination margin-top-55">
-                                    <div class="custom-pagination mt-4 mt-lg-5">
-                                        {!! $cancel_orders->links() !!}
-                                    </div>
-                                </div>
-                            </div>
+                        </table>
+                    </div>
+
+                    <div class="blog-pagination margin-top-55">
+                        <div class="custom-pagination mt-4 mt-lg-5">
+                            {!! $cancel_orders->links() !!}
                         </div>
                     </div>
                 </div>
             </div>
         </div>
+    </div>
 
     <!--Status Modal -->
     <div class="modal fade" id="editStatusModal" tabindex="-1" role="dialog" aria-labelledby="editModal"
