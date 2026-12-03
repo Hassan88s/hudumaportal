@@ -197,6 +197,50 @@
 
     drop.addEventListener('click', function () { act('cancel', T.sureDrop); });
 
+    /* ------------------------------------------------------ where the rider is */
+
+    /*
+     * Keep reporting position for as long as this trip is running.
+     *
+     * The dashboard did this while the rider waited for work and stopped
+     * when they took a trip -- exactly when the passenger starts watching
+     * for them. Without it the passenger's map shows the rider frozen at
+     * wherever they happened to be when they accepted.
+     *
+     * Same shape as the dashboard's: watch the hardware, but tell the
+     * server on a fixed interval, from whatever the latest fix is.
+     */
+    var watchId = null, pingTimer = null, lastFix = null;
+
+    function startReporting() {
+        if (!navigator.geolocation || watchId !== null) { return; }
+
+        watchId = navigator.geolocation.watchPosition(
+            function (p) { lastFix = p.coords; },
+            function () { /* refused or unavailable; the trip still runs */ },
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+        );
+
+        pingTimer = setInterval(function () {
+            if (!lastFix) { return; }
+            post(@json(route('rider.ping')), {
+                lat: lastFix.latitude,
+                lng: lastFix.longitude
+            }).catch(function () { /* a dropped ping is not worth a message */ });
+        }, 10000);
+    }
+
+    function stopReporting() {
+        if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+        if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    }
+
+    // Stop the moment the trip does, so a finished trip is not still
+    // broadcasting where the rider went afterwards.
+    window.addEventListener('pagehide', stopReporting);
+
+    startReporting();
+
     paint();
 })();
 </script>

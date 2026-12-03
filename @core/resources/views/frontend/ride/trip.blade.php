@@ -24,6 +24,18 @@
     .offers .note { font-size: 13px; margin-top: 3px; }
 </style>
 <style>
+    /* Where the rider is. Only drawn once the trip has one, because an
+       empty map while riders are still being asked says nothing. */
+    #trackMap {
+        height: 240px; border-radius: var(--radius);
+        border: 1px solid var(--line); background: #0d1420;
+        margin-bottom: 16px;
+    }
+    #trackMap.hidden { display: none; }
+
+    .track-note { font-size: 12.5px; color: var(--muted); text-align: center; margin: -8px 0 16px; }
+    .track-note.hidden { display: none; }
+
     .stage { text-align: center; padding: 26px 18px; }
     .stage .big { font-size: 21px; font-weight: 700; margin-bottom: 6px; }
     .stage .sub { color: var(--muted); font-size: 14px; }
@@ -125,6 +137,9 @@
             @endforeach
         </div>
     </div>
+
+    <div id="trackMap" class="hidden"></div>
+    <div id="trackNote" class="track-note hidden">{{ __('This updates every few seconds as the rider moves.') }}</div>
 
     <div class="card" id="riderCard" style="{{ $ride->rider ? '' : 'display:none' }}">
         <h2>{{ __('Your rider') }}</h2>
@@ -269,8 +284,95 @@
         cBtn:   document.getElementById('cancelBtn'),
         offers: document.getElementById('offersCard'),
         oList:  document.getElementById('offersList'),
-        msg:    document.getElementById('msg')
+        msg:    document.getElementById('msg'),
+        map:    document.getElementById('trackMap'),
+        mapNote: document.getElementById('trackNote')
     };
+
+    /* ------------------------------------------------- following the rider */
+
+    /*
+     * The trip's two ends never move, so they come from the page. The rider
+     * does, so that marker is moved on every poll from the position their
+     * phone last reported.
+     */
+    var TRIP = {
+        pickup:  { lat: {{ (float) $ride->pickup_lat }},  lng: {{ (float) $ride->pickup_lng }} },
+        dropoff: { lat: {{ (float) $ride->dropoff_lat }}, lng: {{ (float) $ride->dropoff_lng }} },
+        live:    {{ in_array((int) $ride->status, [1, 2, 3], true) ? 'true' : 'false' }}
+    };
+
+    var map = null, mk = {}, mapReady = false, followedOnce = false;
+
+    function initTrack() {
+        if (mapReady || !window.google || !google.maps) { return; }
+
+        els.map.classList.remove('hidden');
+        els.mapNote.classList.remove('hidden');
+
+        map = new google.maps.Map(els.map, {
+            center: TRIP.pickup,
+            zoom: 14,
+            disableDefaultUI: true,
+            zoomControl: true,
+            gestureHandling: 'greedy'
+        });
+
+        mk.pickup = new google.maps.Marker({
+            position: TRIP.pickup, map: map, label: 'A',
+            title: @json(__('Pick-up'))
+        });
+        mk.dropoff = new google.maps.Marker({
+            position: TRIP.dropoff, map: map, label: 'B',
+            title: @json(__('Drop-off'))
+        });
+
+        mapReady = true;
+        fitAll();
+    }
+
+    function fitAll() {
+        if (!map) { return; }
+
+        var b = new google.maps.LatLngBounds();
+        b.extend(mk.pickup.getPosition());
+        b.extend(mk.dropoff.getPosition());
+        if (mk.rider) { b.extend(mk.rider.getPosition()); }
+
+        map.fitBounds(b, 50);
+    }
+
+    /** Move the rider's marker, creating it the first time a fix arrives. */
+    function showRiderAt(lat, lng) {
+        if (!mapReady) { return; }
+
+        var pos = { lat: Number(lat), lng: Number(lng) };
+
+        if (mk.rider) {
+            mk.rider.setPosition(pos);
+            return;
+        }
+
+        mk.rider = new google.maps.Marker({
+            position: pos,
+            map: map,
+            zIndex: 999,
+            title: @json(__('Your rider')),
+            icon: {
+                path: google.maps.SymbolPath.CIRCLE,
+                scale: 9,
+                fillColor: '#22c55e',
+                fillOpacity: 1,
+                strokeColor: '#ffffff',
+                strokeWeight: 3
+            }
+        });
+
+        // Widen to take the rider in the first time they appear, then leave
+        // the view alone: a map that re-centres every few seconds is one a
+        // passenger cannot read or pan.
+        if (!followedOnce) { followedOnce = true; fitAll(); }
+    }
 
     function post(url, body) {
         return fetch(url, {
@@ -391,6 +493,13 @@
 
             if (d.rider.icon) { els.rIcon.className = d.rider.icon; }
 
+            // A rider who has not reported a position yet leaves the map with
+            // just the two ends on it, rather than a marker at nowhere.
+            if (TRIP.live && d.rider.lat !== null && d.rider.lng !== null) {
+                initTrack();
+                showRiderAt(d.rider.lat, d.rider.lng);
+            }
+
             if (d.rider.rating) {
                 els.rStars.innerHTML = '<span class="st">'
                     + '\u2605'.repeat(Math.round(d.rider.rating)) + '</span> '
@@ -487,6 +596,35 @@
             });
         });
     }
+
+    /*
+     * The Maps script loads on its own schedule, and the rider's last known
+     * position is already on the page when it arrives. So the map is built
+     * from whichever happens first -- the script loading, or the next poll.
+     *
+     * If it never loads, nothing here runs and the rest of the page is
+     * exactly as it was: the trip, the fare and the rider's details do not
+     * depend on a map.
+     */
+    window.__trackReady = function () {
+        if (!TRIP.live) { return; }
+
+        initTrack();
+
+        @if ($ride->rider && $ride->rider->last_lat !== null && $ride->rider->last_lng !== null)
+            showRiderAt({{ (float) $ride->rider->last_lat }}, {{ (float) $ride->rider->last_lng }});
+        @endif
+    };
+
+    if (window.google && window.google.maps) { window.__trackReady(); }
 })();
 </script>
+
+@php $mapKey = get_static_option('service_google_map_api_key'); @endphp
+@if ($mapKey && in_array((int) $ride->status, [1, 2, 3], true))
+    {{-- Only on a trip that is actually running: a finished or cancelled
+         trip has nobody to follow, and the script is not worth loading. --}}
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ $mapKey }}"
+            onload="window.__trackReady && window.__trackReady()" async defer></script>
+@endif
 @endsection
