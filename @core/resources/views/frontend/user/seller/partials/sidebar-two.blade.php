@@ -46,14 +46,6 @@
                     <a href="{{ route('seller.services') }}"> <i class="las la-cogs"></i>{{ __('Services') }} </a>
                 </li>
 
-                {{--
-                    TEMPORARILY HIDDEN. The page links to four order screens
-                    that still render the old seller-master layout, so it is
-                    kept out of the nav until those are converted. Restore by
-                    deleting this comment wrapper. The page itself still works
-                    at /seller/manage-orders-jobs.
-                --}}
-                {{--
                 @php
                     $pendingJobCount = 0;
                     if (moduleExists('JobPost')) {
@@ -73,7 +65,6 @@
                         @endif
                     </a>
                 </li>
-                --}}
 
                 <li class="dashboard__bottom__list__item @if(request()->is('seller/notification/all-notifications*')) active @endif">
                     <a href="{{ route('seller.notification.all') }}"><i class="las la-bell"></i> {{ __('All Notifications') }}</a>
