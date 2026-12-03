@@ -167,6 +167,10 @@ class RiderController extends Controller
             'active'     => $active,
             'waiting'    => $waiting,
             'subscription' => $rides->activeSubscriptionFor($rider),
+            // Free trips or a package: the screen has to say which, and how
+            // much of it is left.
+            'entitlement'  => $rider ? $rides->canRide($rider) : null,
+            'offers'       => $rider ? $rides->pendingOffersFor($rider) : collect(),
             'fare'       => [
                 'base'       => (float) get_static_option('ride_base_fare'),
                 'per_km'     => (float) get_static_option('ride_price_per_km'),
@@ -329,6 +333,18 @@ class RiderController extends Controller
             // Who the rider would be carrying matters as much as where to.
             'standing'  => $rides->passengerStanding((int) $ride->passenger_id),
             'accept_url' => route('rider.trip.accept', $ride->id),
+            // Offering a price of their own, rather than taking the
+            // platform's figure. The bounds come back with it so the screen
+            // can refuse an impossible number before it is sent.
+            'offer_url'  => route('rider.offer.send', $ride->id),
+            'suggested'  => $rides->suggestedOffer($rider, $ride),
+            'bounds'     => $rides->offerBounds($ride),
+            'my_offer'   => optional(
+                \App\RideOffer::where('ride_id', $ride->id)
+                    ->where('rider_id', $rider->id)
+                    ->whereIn('status', [\App\RideOffer::PENDING, \App\RideOffer::ACCEPTED])
+                    ->first()
+            )->fare,
         ])->values();
     }
 
@@ -541,10 +557,110 @@ class RiderController extends Controller
      * cheaper option for somebody on a motorbike, it is the wrong thing, and
      * offering it would only invite the mistake.
      */
+    /* --------------------------------------------------------------- offers */
+
+    /**
+     * Put a price to a passenger who has asked for a ride.
+     *
+     * This is the rider approaching the passenger rather than the other way
+     * round: the trip stays open, and the passenger chooses between whoever
+     * has offered. Answers JSON — the dashboard sends it without leaving.
+     */
+    public function sendOffer(Request $request, $id)
+    {
+        $request->validate([
+            'fare'    => 'required|numeric|min:0',
+            'note'    => 'nullable|string|max:255',
+            'eta_min' => 'nullable|integer|between:1,120',
+        ]);
+
+        $rider = $this->rider();
+
+        if (! $rider) {
+            return response()->json(['ok' => false], 403);
+        }
+
+        try {
+            $offer = app(RideService::class)->sendOffer(
+                $rider,
+                (int) $id,
+                (float) $request->input('fare'),
+                $request->input('note'),
+                $request->filled('eta_min') ? (int) $request->input('eta_min') : null
+            );
+        } catch (RideException $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 409);
+        }
+
+        return response()->json([
+            'ok'      => true,
+            'offer'   => ['id' => $offer->id, 'fare' => (float) $offer->fare],
+            'message' => __('Your price has been sent. The passenger will choose from the riders who offered.'),
+        ]);
+    }
+
+    /** Take a price back off the table. */
+    public function withdrawOffer(Request $request, $id)
+    {
+        $rider = $this->rider();
+
+        if (! $rider) {
+            return response()->json(['ok' => false], 403);
+        }
+
+        try {
+            app(RideService::class)->withdrawOffer($rider, (int) $id);
+        } catch (RideException $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 409);
+        }
+
+        return response()->json(['ok' => true, 'message' => __('Offer withdrawn.')]);
+    }
+
+    /* -------------------------------------------------------- own pricing */
+
+    /** What this rider charges, used to fill in the offers they send. */
+    public function savePricing(Request $request)
+    {
+        $request->validate([
+            'base_fare' => 'nullable|numeric|min:0',
+            'per_km'    => 'nullable|numeric|min:0',
+        ]);
+
+        $rider = $this->rider();
+
+        if (! $rider || ! $rider->isApproved()) {
+            toastr_error(__('Your rider account is not approved yet.'));
+
+            return redirect()->route('rider.status');
+        }
+
+        $clearing = ! $request->filled('base_fare') && ! $request->filled('per_km');
+
+        try {
+            app(RideService::class)->setRiderPricing(
+                $rider,
+                $clearing ? null : (float) $request->input('base_fare'),
+                $clearing ? null : (float) $request->input('per_km')
+            );
+        } catch (RideException $e) {
+            toastr_error($e->getMessage());
+
+            return redirect()->route('rider.packages');
+        }
+
+        toastr_success($clearing
+            ? __('You are back on the standard rates.')
+            : __('Your prices have been saved.'));
+
+        return redirect()->route('rider.packages');
+    }
+
     public function packages()
     {
         $rider = $this->rider();
         $rides = app(RideService::class);
+        $s     = $rides->settings();
 
         return view('frontend.user.rider.packages', [
             'rider'    => $rider,
@@ -553,25 +669,62 @@ class RiderController extends Controller
             'category' => $rider->vehicleType,
             'currency' => $rides->currency(),
             'balance'  => $rides->walletBalance((int) $rider->user_id),
+            // A rider picking a package is also deciding what to charge, so
+            // both are settled on the one screen.
+            'entitlement'  => $rides->canRide($rider),
+            'pricing_open' => $s['rider_price'],
+            'platform'     => [
+                'base'   => $s['base'],
+                'per_km' => $s['per_km'],
+                'max_mult' => $s['offer_max'],
+            ],
         ]);
     }
 
     public function subscribe(Request $request, $id)
     {
+        $request->validate([
+            'base_fare' => 'nullable|numeric|min:0',
+            'per_km'    => 'nullable|numeric|min:0',
+        ]);
+
         $rider   = $this->rider();
         $package = RidePackage::findOrFail($id);
+        $rides   = app(RideService::class);
 
         try {
-            $subscription = app(RideService::class)->subscribe($rider, $package);
+            $subscription = $rides->subscribe($rider, $package);
+
+            /*
+             * Prices are saved after the package, and a bad price does not
+             * undo the purchase: the rider has paid, and being told their
+             * figure was out of range is a smaller problem than a package
+             * that silently did not happen.
+             */
+            if ($request->filled('base_fare') && $request->filled('per_km')) {
+                try {
+                    $rides->setRiderPricing(
+                        $rider,
+                        (float) $request->input('base_fare'),
+                        (float) $request->input('per_km')
+                    );
+                } catch (RideException $e) {
+                    toastr_error($e->getMessage());
+                }
+            }
         } catch (RideException $e) {
             toastr_error($e->getMessage());
 
             return redirect()->route('rider.packages');
         }
 
-        toastr_success(__('You are on :name. It runs until :date.', [
-            'name' => $subscription->package_name,
-            'date' => $subscription->ends_at->format('d M Y'),
+        // Packages run out by trips taken, not by a date, so there is no date
+        // to quote back.
+        toastr_success(__('You are on :name — :limit.', [
+            'name'  => $subscription->package_name,
+            'limit' => $subscription->isUnlimited()
+                ? __('no trip limit')
+                : trans_choice('{1} :count trip|[2,*] :count trips', $subscription->ride_limit, ['count' => $subscription->ride_limit]),
         ]));
 
         return redirect()->route('rider.dashboard');

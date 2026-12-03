@@ -46,6 +46,10 @@ class Rider extends Model
         'last_lng',
         'last_location_at',
         'total_trips',
+        'free_rides_used',
+        'base_fare',
+        'per_km',
+        'pricing_set_at',
         'rating_sum',
         'rating_count',
     ];
@@ -55,6 +59,10 @@ class Rider extends Model
         'status'           => 'integer',
         'is_online'        => 'boolean',
         'total_trips'      => 'integer',
+        'free_rides_used'  => 'integer',
+        'base_fare'        => 'float',
+        'per_km'           => 'float',
+        'pricing_set_at'   => 'datetime',
         'rating_sum'       => 'integer',
         'rating_count'     => 'integer',
         'licence_expiry'   => 'date',
@@ -152,4 +160,53 @@ class Rider extends Model
             fn ($field) => empty($this->{$field})
         ));
     }
+    /* ------------------------------------------------- the free trial */
+
+    /**
+     * How many free trips this rider has left.
+     *
+     * A rider starts out with a handful of trips they do not need a package
+     * for, so they can earn something before being asked to spend anything.
+     * The allowance is counted in trips completed, not days: somebody who
+     * signs up and rides nothing has used none of it.
+     */
+    public function freeRidesLeft(): int
+    {
+        $allowance = (int) (get_static_option('ride_free_trial_rides') ?? 3);
+
+        return max(0, $allowance - (int) $this->free_rides_used);
+    }
+
+    public function hasFreeRides(): bool
+    {
+        return $this->freeRidesLeft() > 0;
+    }
+
+    /* ----------------------------------------------------- own pricing */
+
+    /** Whether this rider has set a price of their own. */
+    public function hasOwnPricing(): bool
+    {
+        return $this->base_fare !== null && $this->per_km !== null;
+    }
+
+    /**
+     * This rider's price for a trip of the given length, or null when they
+     * have not set one and the platform's figure should stand.
+     */
+    public function priceFor(float $km): ?float
+    {
+        if (! $this->hasOwnPricing()) {
+            return null;
+        }
+
+        return round((float) $this->base_fare + ((float) $this->per_km * $km), 2);
+    }
+
+    public function offers()
+    {
+        return $this->hasMany(RideOffer::class, 'rider_id');
+    }
+
+
 }

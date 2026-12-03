@@ -22,6 +22,8 @@ Route::group([
 
     Route::get('/trip/{id}', 'Frontend\RideController@trip')->name('ride.trip');
     Route::get('/trip/{id}/status', 'Frontend\RideController@status')->name('ride.trip.status');
+    // Picking one of the riders who have offered a price for this trip.
+    Route::post('/trip/{id}/offer/{offer}/accept', 'Frontend\RideController@acceptOffer')->name('ride.offer.accept');
     Route::post('/trip/{id}/cancel', 'Frontend\RideController@cancel')->name('ride.trip.cancel');
     Route::post('/trip/{id}/rate', 'Frontend\RideController@rate')->name('ride.trip.rate');
 

@@ -150,6 +150,8 @@ class RideController extends Controller
             'ride'     => $ride,
             'currency' => $this->rides->currency(),
             'settings' => $this->rides->settings(),
+            // Riders put prices to an open trip; the passenger picks one.
+            'offers'   => $ride->isSearching() ? $this->rides->offersOn($ride) : collect(),
         ]);
     }
 
@@ -166,9 +168,37 @@ class RideController extends Controller
         $ride  = $this->ownRide($id);
         $rider = $ride->rider;
 
+        /*
+         * While nobody has taken the trip, riders are offering prices for
+         * it. The waiting screen polls this, so the offers ride along with
+         * the status rather than needing a second request.
+         */
+        $offers = $ride->isSearching()
+            ? $this->rides->offersOn($ride)->map(fn ($offer) => [
+                'id'     => $offer->id,
+                'fare'   => (float) $offer->fare,
+                'note'   => $offer->note,
+                'eta'    => $offer->eta_min,
+                'accept_url' => route('ride.offer.accept', [$ride->id, $offer->id]),
+                'rider'  => [
+                    'name'    => optional($offer->rider)->full_name
+                        ?: optional(optional($offer->rider)->user)->name,
+                    'plate'   => optional($offer->rider)->bike_plate,
+                    'model'   => optional($offer->rider)->bike_model,
+                    'vehicle' => optional(optional($offer->rider)->vehicleType)->name,
+                    'rating'  => optional($offer->rider)->rating_count
+                        ? $offer->rider->averageRating()
+                        : null,
+                    'trips'   => (int) optional($offer->rider)->total_trips,
+                ],
+            ])->values()
+            : collect();
+
         return response()->json([
             'ok'       => true,
             'status'   => $ride->status,
+            'estimate' => (float) ($ride->estimate_fare ?: $ride->fare),
+            'offers'   => $offers,
             'label'    => $ride->statusLabel(),
             'live'     => $ride->isLive(),
             'closed'   => $ride->isClosed(),
@@ -189,6 +219,29 @@ class RideController extends Controller
                 'lng'    => $rider->last_lng !== null ? (float) $rider->last_lng : null,
             ] : null,
         ]);
+    }
+
+    /**
+     * The passenger picks a rider from the prices offered.
+     *
+     * The fare becomes the one accepted, and the wallet is squared against
+     * the estimate already held — more is taken, or the difference comes
+     * back. Done in the service, inside a transaction, so a passenger is
+     * never charged for a trip that did not get claimed.
+     */
+    public function acceptOffer(Request $request, $id, $offerId)
+    {
+        $ride = $this->ownRide($id);
+
+        try {
+            $ride = $this->rides->acceptOffer($ride, (int) $offerId);
+        } catch (RideException $e) {
+            return $this->answer($request, false, $e->getMessage(), 422);
+        }
+
+        return $this->answer($request, true, __('Rider on the way. The fare is :amount.', [
+            'amount' => $this->rides->currency() . ' ' . number_format($ride->fare, 0),
+        ]));
     }
 
     public function cancel(Request $request, $id)

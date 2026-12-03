@@ -50,7 +50,8 @@ class Ride extends Model
         'pickup_address', 'pickup_lat', 'pickup_lng',
         'dropoff_address', 'dropoff_lat', 'dropoff_lng',
         'distance_km', 'duration_min',
-        'fare', 'commission', 'rider_earning', 'cancellation_fee', 'refunded_amount',
+        'fare', 'estimate_fare', 'accepted_offer_id',
+        'commission', 'rider_earning', 'cancellation_fee', 'refunded_amount',
         'payment_state', 'cancel_reason',
         'rating', 'rating_comment',
         'passenger_rating', 'passenger_rating_comment',
@@ -70,7 +71,9 @@ class Ride extends Model
         'dropoff_lat'      => 'float',
         'dropoff_lng'      => 'float',
         'distance_km'      => 'float',
-        'fare'             => 'float',
+        'fare'              => 'float',
+        'estimate_fare'     => 'float',
+        'accepted_offer_id' => 'integer',
         'commission'       => 'float',
         'rider_earning'    => 'float',
         'cancellation_fee' => 'float',
@@ -91,6 +94,17 @@ class Ride extends Model
     public function rider()
     {
         return $this->belongsTo(Rider::class, 'rider_id');
+    }
+
+    /** Every price riders have named for this trip. */
+    public function offers()
+    {
+        return $this->hasMany(RideOffer::class, 'ride_id');
+    }
+
+    public function acceptedOffer()
+    {
+        return $this->belongsTo(RideOffer::class, 'accepted_offer_id');
     }
 
     /* ----------------------------------------------------------- questions */

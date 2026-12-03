@@ -52,6 +52,25 @@
     .req .pax { font-size: 14px; margin-top: 10px; font-weight: 600; }
     .req .pax .st  { color: var(--warn); }
     .req .pax .new { color: var(--muted); font-weight: 400; font-size: 13px; }
+
+    /* Naming your own price. Secondary to "take this trip": most riders will
+       take the figure offered, and the ones who want more should have to
+       type it rather than find it first. */
+    .offer { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(125,125,125,.3); }
+    .offer-row { display: flex; gap: 8px; }
+    .offer-row input {
+        flex: 1 1 0; min-width: 0; padding: 10px 11px;
+        font-size: 16px; font-weight: 700; text-align: center;
+        border-radius: 10px; border: 1px solid rgba(125,125,125,.35);
+        background: transparent; color: inherit;
+    }
+    .offer-row .btn-ghost {
+        flex: 0 0 auto; width: auto; margin-top: 0; padding: 10px 14px;
+        background: transparent; color: var(--accent);
+        border: 1px solid var(--accent); font-weight: 700;
+    }
+    .offer-hint { font-size: 12.5px; color: var(--muted); margin-top: 7px; text-align: center; }
+    .offer-sent { font-size: 14px; font-weight: 700; color: var(--accent); text-align: center; }
 </style>
 @endsection
 
@@ -87,11 +106,24 @@
         </div>
     </div>
 
-    @if (! $subscription)
-        <div class="card" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3)">
-            <strong>{{ __('You need a package to go online.') }}</strong>
+    {{-- A rider works on free trips first, then on a package. The banner
+         says which, and warns before either runs out. --}}
+    @if ($entitlement && $entitlement['via'] === 'trial')
+        <div class="card" style="background:rgba(29,191,115,.12);border:1px solid rgba(29,191,115,.32)">
+            <strong>{{ trans_choice('{1} :count free trip left|[2,*] :count free trips left',
+                $entitlement['free_left'], ['count' => $entitlement['free_left']]) }}</strong>
             <div style="margin-top:6px">
-                {{ __('You keep the whole fare on every trip. The package is what puts you on the map.') }}
+                {{ __('Nothing to buy yet — carry passengers and keep the whole fare. Choose a package when these run out.') }}
+            </div>
+            <a href="{{ route('rider.packages') }}" class="link" style="display:inline-block;margin-top:8px">
+                {{ __('See packages') }} &rsaquo;
+            </a>
+        </div>
+    @elseif (! $subscription)
+        <div class="card" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3)">
+            <strong>{{ __('Your free trips are used up.') }}</strong>
+            <div style="margin-top:6px">
+                {{ __('You keep the whole fare on every trip. The package is what puts you back on the map.') }}
             </div>
             <a href="{{ route('rider.packages') }}" class="btn" style="margin-top:12px;display:block;text-align:center">
                 {{ __('See packages') }}
@@ -117,6 +149,29 @@
             <div class="l">{{ __('Rating') }} &rsaquo;</div>
         </a>
     </div>
+
+    @if ($offers->isNotEmpty())
+        {{-- Prices this rider has put to passengers who have not chosen yet.
+             Without this a rider forgets what they offered and offers again
+             somewhere else at a different figure. --}}
+        <div class="card">
+            <h2>{{ __('Prices you have offered') }}</h2>
+            @php $cur0 = get_static_option('currency_symbol') ?: 'TZS'; @endphp
+            @foreach ($offers as $offer)
+                <div class="fare-row">
+                    <span class="muted">
+                        {{ \Illuminate\Support\Str::limit(optional($offer->ride)->pickup_address ?: __('Pick-up point'), 26) }}
+                        &rarr;
+                        {{ \Illuminate\Support\Str::limit(optional($offer->ride)->dropoff_address ?: __('Drop-off'), 26) }}
+                    </span>
+                    <span>{{ $cur0 }} {{ number_format($offer->fare, 0) }}</span>
+                </div>
+            @endforeach
+            <p class="muted" style="font-size:13px;margin:10px 0 0">
+                {{ __('The passenger picks one of the riders who offered. Yours is still in the running until they do.') }}
+            </p>
+        </div>
+    @endif
 
     <div class="card">
         <h2>{{ __("Today's fares") }}</h2>
@@ -295,7 +350,13 @@
         taking:  @json(__('Taking…')),
         gone:    @json(__('That trip has already been taken.')),
         away:    @json(__(':km km away')),
-        newPax:  @json(__('first ride'))
+        newPax:  @json(__('first ride')),
+        offer:   @json(__('Offer my price')),
+        sending: @json(__('Sending…')),
+        sent:    @json(__('Price sent — waiting')),
+        yours:   @json(__('You offered :amount')),
+        range:   @json(__('Between :min and :max')),
+        bad:     @json(__('That price is outside the range for this trip.'))
     };
 
     function card(r) {
@@ -347,8 +408,83 @@
         el.appendChild(who);
         el.appendChild(legs);
         el.appendChild(btn);
+        el.appendChild(offerRow(r, el));
 
         return el;
+    }
+
+    /*
+     * Naming a price instead of taking the platform's.
+     *
+     * The trip stays open and the passenger chooses between the riders who
+     * offered, so this does not navigate anywhere: the row turns into a line
+     * saying what was sent, and the rider carries on looking at other trips.
+     */
+    function offerRow(r, cardEl) {
+        var wrap = document.createElement('div');
+        wrap.className = 'offer';
+
+        if (r.my_offer) {
+            wrap.innerHTML = '<div class="offer-sent">'
+                + R.yours.replace(':amount', escapeHtml(String(r.my_offer)))
+                + '</div>';
+            return wrap;
+        }
+
+        var input = document.createElement('input');
+        input.type = 'number';
+        input.step = '1';
+        input.min = r.bounds.min;
+        input.max = r.bounds.max;
+        input.value = r.suggested;
+        input.setAttribute('aria-label', R.offer);
+
+        var send = document.createElement('button');
+        send.type = 'button';
+        send.className = 'btn btn-ghost';
+        send.textContent = R.offer;
+
+        var hint = document.createElement('div');
+        hint.className = 'offer-hint';
+        hint.textContent = R.range
+            .replace(':min', r.bounds.min)
+            .replace(':max', r.bounds.max);
+
+        send.addEventListener('click', function () {
+            var fare = parseFloat(input.value);
+
+            if (!(fare >= r.bounds.min && fare <= r.bounds.max)) {
+                hint.textContent = R.bad;
+                return;
+            }
+
+            send.disabled = true;
+            input.disabled = true;
+            send.textContent = R.sending;
+
+            post(r.offer_url, { fare: fare })
+                .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
+                .then(function (res) {
+                    if (!res.ok || !res.d.ok) { throw new Error(res.d.message || R.gone); }
+                    wrap.innerHTML = '<div class="offer-sent">' + R.sent + '</div>';
+                })
+                .catch(function (e) {
+                    send.disabled = false;
+                    input.disabled = false;
+                    send.textContent = R.offer;
+                    hint.textContent = e.message || R.bad;
+                });
+        });
+
+        var row = document.createElement('div');
+        row.className = 'offer-row';
+        row.appendChild(input);
+        row.appendChild(send);
+
+        wrap.appendChild(row);
+        wrap.appendChild(hint);
+
+        return wrap;
     }
 
     function escapeHtml(s) {

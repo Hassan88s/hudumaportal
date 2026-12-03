@@ -314,6 +314,12 @@ class RideManageController extends Controller
             'ride_avg_speed_kmh'      => 'required|numeric|min:5|max:120',
             'ride_fare_rounding'      => 'required|numeric|min:1|max:10000',
             'ride_low_rating_threshold' => 'required|numeric|min:1|max:5',
+            // Free trips before a rider has to buy anything, and whether
+            // riders may name their own price for a trip.
+            'ride_free_trial_rides'      => 'required|integer|min:0|max:50',
+            'ride_rider_pricing_enabled' => 'nullable|boolean',
+            'ride_offer_min_multiplier'  => 'required|numeric|min:0.05|max:1',
+            'ride_offer_max_multiplier'  => 'required|numeric|min:1|max:5',
         ];
     }
 
@@ -325,7 +331,7 @@ class RideManageController extends Controller
      */
     protected function settingToggles(): array
     {
-        return ['ride_enabled', 'ride_show_rider_link'];
+        return ['ride_enabled', 'ride_show_rider_link', 'ride_rider_pricing_enabled'];
     }
 
     public function settings()

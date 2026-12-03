@@ -72,6 +72,14 @@ class RiderSubscription extends Model
             : max(0, $this->ride_limit - $this->rides_used);
     }
 
+    /**
+     * Whether a date has run out on this subscription.
+     *
+     * Packages are sold by the trip, not by the week: ends_at is left null
+     * and a package lasts until its trips are gone, however long that
+     * takes. The check stays for subscriptions sold before that was decided,
+     * which do carry a date and are still honoured on their own terms.
+     */
     public function hasExpired(): bool
     {
         return $this->ends_at !== null && $this->ends_at->isPast();

@@ -5,6 +5,25 @@
 
 @section('style')
 <style>
+    /* The riders who have offered. This is the one decision the passenger
+       has while waiting, so it sits directly under the status and each row
+       leads with the price. */
+    .offers .ofr {
+        display: flex; align-items: center; gap: 12px;
+        padding: 13px 0; border-top: 1px solid rgba(125,125,125,.2);
+    }
+    .offers .ofr:first-of-type { border-top: 0; }
+    .offers .ofr .who { flex: 1 1 auto; min-width: 0; }
+    .offers .ofr .nm { font-weight: 700; font-size: 15px; }
+    .offers .ofr .dt { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .offers .ofr .dt .st { color: var(--warn); }
+    .offers .ofr .pr { font-weight: 800; font-size: 18px; white-space: nowrap; }
+    .offers .ofr .go { flex: 0 0 auto; }
+    .offers .ofr .go .btn { width: auto; margin: 0; padding: 9px 15px; font-size: 14px; }
+    .offers .cheap { font-size: 12px; font-weight: 700; color: var(--accent); }
+    .offers .note { font-size: 13px; margin-top: 3px; }
+</style>
+<style>
     .stage { text-align: center; padding: 26px 18px; }
     .stage .big { font-size: 21px; font-weight: 700; margin-bottom: 6px; }
     .stage .sub { color: var(--muted); font-size: 14px; }
@@ -59,6 +78,51 @@
             @else
                 &nbsp;
             @endif
+        </div>
+    </div>
+
+    {{-- Riders put a price to this trip; the passenger picks one. Hidden
+         once somebody has been chosen, because there is nothing left to
+         decide. --}}
+    <div class="card offers" id="offersCard" style="{{ $ride->isSearching() && $offers->count() ? '' : 'display:none' }}">
+        <h2>{{ __('Riders offering') }}</h2>
+        <p class="muted" style="font-size:13px;margin:-4px 0 10px">
+            {{ __('Pick the one you want. The fare becomes their price — the difference against the :amount already held is settled on your wallet.', [
+                'amount' => $currency . ' ' . number_format($ride->estimate_fare ?: $ride->fare, 0),
+            ]) }}
+        </p>
+        <div id="offersList">
+            @foreach ($offers as $i => $offer)
+                <div class="ofr">
+                    <div class="who">
+                        <div class="nm">
+                            {{ $offer->rider->full_name ?: optional($offer->rider->user)->name }}
+                            @if ($i === 0 && $offers->count() > 1)
+                                <span class="cheap">{{ __('cheapest') }}</span>
+                            @endif
+                        </div>
+                        <div class="dt">
+                            @if ($offer->rider->rating_count)
+                                <span class="st">★</span> {{ number_format($offer->rider->averageRating(), 1) }} ·
+                            @else
+                                {{ __('New rider') }} ·
+                            @endif
+                            {{ trans_choice('{1} :count trip|[2,*] :count trips', $offer->rider->total_trips, ['count' => $offer->rider->total_trips]) }}
+                            @if ($offer->eta_min) · {{ __(':min min away', ['min' => $offer->eta_min]) }} @endif
+                        </div>
+                        @if ($offer->note)
+                            <div class="note">{{ $offer->note }}</div>
+                        @endif
+                    </div>
+                    <div class="pr">{{ $currency }} {{ number_format($offer->fare, 0) }}</div>
+                    <div class="go">
+                        <form method="POST" action="{{ route('ride.offer.accept', [$ride->id, $offer->id]) }}">
+                            @csrf
+                            <button type="submit" class="btn">{{ __('Choose') }}</button>
+                        </form>
+                    </div>
+                </div>
+            @endforeach
         </div>
     </div>
 
@@ -176,7 +240,11 @@
         done:    @json(__('Hope it was a good trip.')),
         thanks:  @json(__('Thanks for the rating.')),
         trips:   @json(__(':count trips')),
-        newRider: @json(__('New rider'))
+        newRider: @json(__('New rider')),
+        choose:  @json(__('Choose')),
+        cheapest: @json(__('cheapest')),
+        etaMin:  @json(__(':min min away')),
+        taken:   @json(__('That offer is no longer available.'))
     };
 
     var urls = {
@@ -197,6 +265,8 @@
         cancel: document.getElementById('cancelBox'),
         cNote:  document.getElementById('cancelNote'),
         cBtn:   document.getElementById('cancelBtn'),
+        offers: document.getElementById('offersCard'),
+        oList:  document.getElementById('offersList'),
         msg:    document.getElementById('msg')
     };
 
@@ -213,6 +283,82 @@
             body: JSON.stringify(body || {})
         }).then(function (r) {
             return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+        });
+    }
+
+    function esc(v) {
+        var d = document.createElement('div');
+        d.textContent = v == null ? '' : String(v);
+        return d.innerHTML;
+    }
+
+    /*
+     * Redraw the riders who have offered.
+     *
+     * Rebuilt from scratch on every poll rather than merged: offers come and
+     * go as riders take other trips, and a stale row is worse than a flicker
+     * when the thing being shown is a price somebody will be charged.
+     */
+    function paintOffers(list) {
+        if (!list.length) {
+            els.offers.style.display = 'none';
+            els.oList.innerHTML = '';
+            return;
+        }
+
+        els.offers.style.display = '';
+        els.oList.innerHTML = '';
+
+        list.forEach(function (o, i) {
+            var row = document.createElement('div');
+            row.className = 'ofr';
+
+            var stars = o.rider.rating
+                ? '<span class="st">\u2605</span> ' + Number(o.rider.rating).toFixed(1) + ' \u00b7 '
+                : T.newRider + ' \u00b7 ';
+
+            row.innerHTML =
+                '<div class="who">'
+                  + '<div class="nm">' + esc(o.rider.name)
+                  + (i === 0 && list.length > 1 ? ' <span class="cheap">' + T.cheapest + '</span>' : '')
+                  + '</div>'
+                  + '<div class="dt">' + stars + T.trips.replace(':count', o.rider.trips)
+                  + (o.eta ? ' \u00b7 ' + T.etaMin.replace(':min', o.eta) : '')
+                  + '</div>'
+                  + (o.note ? '<div class="note">' + esc(o.note) + '</div>' : '')
+                + '</div>'
+                + '<div class="pr">' + esc(o.fare) + '</div>';
+
+            var go = document.createElement('div');
+            go.className = 'go';
+
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn';
+            btn.textContent = T.choose;
+            btn.addEventListener('click', function () {
+                btn.disabled = true;
+                btn.textContent = T.sending;
+
+                post(o.accept_url, {})
+                    .then(function (res) {
+                        if (!res.ok || !res.d.ok) { throw new Error(res.d.message || T.taken); }
+                        say(res.d.message || '');
+                        // Accepting changes the whole page: a rider is now
+                        // assigned and the offers are gone. Let the next
+                        // status answer redraw it.
+                        check();
+                    })
+                    .catch(function (e) {
+                        btn.disabled = false;
+                        btn.textContent = T.choose;
+                        say(e.message || T.taken);
+                    });
+            });
+
+            go.appendChild(btn);
+            row.appendChild(go);
+            els.oList.appendChild(row);
         });
     }
 
@@ -233,6 +379,8 @@
             : (d.status === 4 ? T.done : '&nbsp;');
 
         els.pulse.classList.toggle('stop', !d.live);
+
+        paintOffers(d.offers || []);
 
         if (d.rider) {
             els.rider.style.display = '';

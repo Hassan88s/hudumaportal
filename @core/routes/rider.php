@@ -28,6 +28,11 @@ Route::group([
     // the service checks against where the trip actually is.
     Route::get('/requests', 'Frontend\RiderController@requests')->name('rider.requests');
     Route::post('/requests/{id}/accept', 'Frontend\RiderController@accept')->name('rider.trip.accept');
+
+    // Offering a price instead of taking the platform's: the rider's way of
+    // putting themselves to a passenger who has asked for a ride.
+    Route::post('/requests/{id}/offer', 'Frontend\RiderController@sendOffer')->name('rider.offer.send');
+    Route::post('/offers/{id}/withdraw', 'Frontend\RiderController@withdrawOffer')->name('rider.offer.withdraw');
     Route::get('/trip', 'Frontend\RiderController@trip')->name('rider.trip');
     Route::get('/trip/{id}/done', 'Frontend\RiderController@tripDone')->name('rider.trip.done');
     Route::post('/trip/{id}/rate-passenger', 'Frontend\RiderController@ratePassenger')->name('rider.trip.rate.passenger');
@@ -36,6 +41,8 @@ Route::group([
     // Packages. Buying one is what makes a rider able to go online at all.
     Route::get('/packages', 'Frontend\RiderController@packages')->name('rider.packages');
     Route::post('/packages/{id}/buy', 'Frontend\RiderController@subscribe')->name('rider.packages.buy');
+    // What the rider charges. Set alongside a package, or on its own later.
+    Route::post('/pricing', 'Frontend\RiderController@savePricing')->name('rider.pricing.save');
 
     Route::get('/earnings', 'Frontend\RiderController@earnings')->name('rider.earnings');
     Route::get('/ratings', 'Frontend\RiderController@ratings')->name('rider.ratings');

@@ -75,7 +75,14 @@
                                         <th style="min-width:160px">{{ __('Name') }}</th>
                                         <th style="min-width:130px">{{ __('Price') }} ({{ $currency }})</th>
                                         <th style="min-width:120px">{{ __('Trip limit') }}</th>
-                                        <th style="min-width:110px">{{ __('Lasts (days)') }}</th>
+                                        <th style="min-width:110px">
+                                            {{ __('Lasts (days)') }}
+                                            {{-- Packages now end when their trips are used up, so this
+                                                 is kept for the record rather than acted on. --}}
+                                            <span class="text-muted d-block small" style="font-weight:400;text-transform:none">
+                                                {{ __('not enforced') }}
+                                            </span>
+                                        </th>
                                         <th style="min-width:200px">{{ __('Note for riders') }}</th>
                                         <th class="text-center">{{ __('On sale') }}</th>
                                         <th class="text-center">{{ __('Riders') }}</th>
@@ -108,6 +115,7 @@
                                                 <input type="number" min="1" step="1" class="form-control"
                                                        name="packages[{{ $package->id }}][duration_days]"
                                                        value="{{ old('packages.' . $package->id . '.duration_days', $package->duration_days) }}" required>
+                                                <small class="text-muted">{{ __('kept, not applied') }}</small>
                                             </td>
                                             <td>
                                                 <input type="text" class="form-control"

@@ -25,6 +25,20 @@
     .pkg button[disabled] { opacity: .5; }
 
     .warn { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.3); }
+    .good { background: rgba(29,191,115,.12); border: 1px solid rgba(29,191,115,.32); }
+
+    /* Prices. Two fields side by side, because they are read together:
+       what a trip starts at, and what each kilometre adds. */
+    .price-row { display: flex; gap: 12px; margin-top: 12px; }
+    .price-row > label { flex: 1 1 0; min-width: 0; }
+    .price-row span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+    .price-row input {
+        width: 100%; padding: 11px 12px; font-size: 16px; font-weight: 600;
+        border-radius: 10px; border: 1px solid rgba(125,125,125,.35);
+        background: transparent; color: inherit;
+    }
+    .hint { font-size: 13px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+    .pkg .price-row { margin-top: 10px; }
 </style>
 @endsection
 
@@ -34,7 +48,13 @@
         <div class="card now">
             <div class="n">{{ $current->package_name }}</div>
             <div class="l">
-                {{ __('Runs until :date', ['date' => optional($current->ends_at)->format('d M Y')]) }}
+                {{-- Packages end when the trips run out, so there is no date
+                     to show. The ones sold with a date still carry it. --}}
+                @if ($current->ends_at)
+                    {{ __('Runs until :date', ['date' => $current->ends_at->format('d M Y')]) }}
+                @else
+                    {{ __('Yours until the trips run out') }}
+                @endif
             </div>
 
             @if ($current->isUnlimited())
@@ -53,11 +73,20 @@
                 </div>
             @endif
         </div>
+    @elseif ($entitlement && $entitlement['via'] === 'trial')
+        {{-- Riding on the free trips, so nothing needs buying yet. --}}
+        <div class="card good">
+            <strong>{{ trans_choice('{1} :count free trip left|[2,*] :count free trips left',
+                $entitlement['free_left'], ['count' => $entitlement['free_left']]) }}</strong>
+            <div style="margin-top:6px">
+                {{ __('You can start carrying passengers now, with nothing to buy. Once your free trips are gone you choose a package below to keep going.') }}
+            </div>
+        </div>
     @else
         <div class="card warn">
-            <strong>{{ __('You have no package.') }}</strong>
+            <strong>{{ __('Your free trips are used up.') }}</strong>
             <div style="margin-top:6px">
-                {{ __('Buy one below to go online and start taking trips. You keep the whole fare on every trip you carry.') }}
+                {{ __('Choose a package below to keep taking trips. You keep the whole fare on every trip you carry.') }}
             </div>
         </div>
     @endif
@@ -82,8 +111,9 @@
             </div>
             <div class="meta">
                 {{ $package->limitLabel() }}
-                ·
-                {{ trans_choice('{1} :count day|[2,*] :count days', $package->duration_days, ['count' => $package->duration_days]) }}
+                @unless ($package->isUnlimited())
+                    · {{ __('no time limit') }}
+                @endunless
             </div>
 
             @if ($package->description)
@@ -93,6 +123,27 @@
             <form method="POST" action="{{ route('rider.packages.buy', $package->id) }}"
                   onsubmit="return confirm('{{ __('Buy :name for :price?', ['name' => $package->name, 'price' => $currency . ' ' . number_format($package->price, 0)]) }}')">
                 @csrf
+
+                @if ($pricing_open)
+                    {{-- Picking a package and deciding what to charge are the
+                         same decision, so they are made together. Blank keeps
+                         whatever the rider already had. --}}
+                    <div class="price-row">
+                        <label>
+                            <span>{{ __('Your base price') }}</span>
+                            <input type="number" step="0.01" min="0" name="base_fare"
+                                   value="{{ $rider->base_fare }}"
+                                   placeholder="{{ number_format($platform['base'], 0) }}">
+                        </label>
+                        <label>
+                            <span>{{ __('Per kilometre') }}</span>
+                            <input type="number" step="0.01" min="0" name="per_km"
+                                   value="{{ $rider->per_km }}"
+                                   placeholder="{{ number_format($platform['per_km'], 0) }}">
+                        </label>
+                    </div>
+                @endif
+
                 <button type="submit" class="btn" @unless ($affordable) disabled @endunless>
                     @if ($affordable)
                         {{ $current ? __('Switch to this') : __('Buy this') }}
@@ -115,6 +166,42 @@
         <p class="muted" style="text-align:center; font-size:13px; margin-top:4px">
             {{ __('Buying another package replaces the one you are on. Any trips left on it are not carried over.') }}
         </p>
+    @endif
+
+    @if ($pricing_open)
+        {{-- The same two figures on their own, for a rider changing what they
+             charge without buying anything. --}}
+        <form method="POST" action="{{ route('rider.pricing.save') }}" class="card">
+            @csrf
+            <strong>{{ __('What you charge') }}</strong>
+            <div class="hint">
+                {{ __('This fills in the price you offer passengers. You can still change the figure on any single trip before you send it.') }}
+            </div>
+
+            <div class="price-row">
+                <label>
+                    <span>{{ __('Base price') }}</span>
+                    <input type="number" step="0.01" min="0" name="base_fare" value="{{ $rider->base_fare }}"
+                           placeholder="{{ number_format($platform['base'], 0) }}">
+                </label>
+                <label>
+                    <span>{{ __('Per kilometre') }}</span>
+                    <input type="number" step="0.01" min="0" name="per_km" value="{{ $rider->per_km }}"
+                           placeholder="{{ number_format($platform['per_km'], 0) }}">
+                </label>
+            </div>
+
+            <div class="hint">
+                {{ __('Standard rates are :base to start and :km each kilometre. Leave both empty to go back to those.', [
+                    'base' => $currency . ' ' . number_format($platform['base'], 0),
+                    'km'   => $currency . ' ' . number_format($platform['per_km'], 0),
+                ]) }}
+            </div>
+
+            <button type="submit" class="btn" style="width:100%; margin-top:12px">
+                {{ __('Save my prices') }}
+            </button>
+        </form>
     @endif
 
 @endsection

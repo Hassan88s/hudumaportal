@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\RideException;
 use App\Ride;
+use App\RideOffer;
 use App\RidePackage;
 use App\Rider;
 use App\RiderSubscription;
@@ -45,6 +46,10 @@ class RideService
             'road_factor' => (float) (get_static_option('ride_road_factor') ?: 1.35),
             'avg_speed'   => (float) (get_static_option('ride_avg_speed_kmh') ?: 20),
             'rounding'    => (float) (get_static_option('ride_fare_rounding') ?: 1),
+            'free_trial'  => (int) (get_static_option('ride_free_trial_rides') ?? 3),
+            'rider_price' => get_static_option('ride_rider_pricing_enabled') == '1',
+            'offer_min'   => (float) (get_static_option('ride_offer_min_multiplier') ?: 0.6),
+            'offer_max'   => (float) (get_static_option('ride_offer_max_multiplier') ?: 1.6),
         ];
     }
 
@@ -225,6 +230,10 @@ class RideService
                 'distance_km'     => $quote['distance_km'],
                 'duration_min'    => $quote['duration_min'],
                 'fare'            => $quote['fare'],
+                // What the platform said the trip was worth. The fare above
+                // can be replaced by a rider's offer; this stays as the
+                // figure the passenger agreed to put up.
+                'estimate_fare'   => $quote['fare'],
                 'requested_at'    => now(),
             ]);
 
@@ -285,6 +294,8 @@ class RideService
                     }
                 }
             }
+
+            $this->closeOffers($ride);
 
             $ride->update([
                 'status'           => Ride::CANCELLED_PASSENGER,
@@ -476,8 +487,8 @@ class RideService
             return collect();   // a rider off the map cannot be sent anywhere
         }
 
-        if (! $this->activeSubscriptionFor($rider)) {
-            return collect();   // nothing to ride on
+        if (! $this->mayRide($rider)) {
+            return collect();   // no free trips left and no package
         }
 
         $s      = $this->settings();
@@ -523,8 +534,10 @@ class RideService
             throw new RideException(__('Go online before taking a trip.'));
         }
 
-        if (! $this->activeSubscriptionFor($rider)) {
-            throw new RideException(__('Your package has run out. Buy one to keep riding.'));
+        $entitlement = $this->canRide($rider);
+
+        if (! $entitlement['allowed']) {
+            throw new RideException($entitlement['reason']);
         }
 
         if ($this->activeTripFor($rider)) {
@@ -545,7 +558,13 @@ class RideService
             throw new RideException(__('That trip has already been taken.'));
         }
 
-        return Ride::with('passenger')->findOrFail($rideId);
+        $ride = Ride::with('passenger')->findOrFail($rideId);
+
+        // Taking the trip at the estimate ends the bidding on it, including
+        // this rider's own offer if they had sent one.
+        $this->closeOffers($ride);
+
+        return $ride;
     }
 
     /** Move a trip one step on, with the step checked against where it is. */
@@ -697,6 +716,10 @@ class RideService
         return DB::transaction(function () use ($ride, $reason) {
             $refund = 0.0;
 
+            // Support can close a trip nobody has taken yet, so the offers
+            // on it have to go too.
+            $this->closeOffers($ride);
+
             if ($ride->payment_state === Ride::PAY_HELD) {
                 $refund = (float) $ride->fare;
 
@@ -721,6 +744,398 @@ class RideService
     }
 
     /* -------------------------------------------------------- subscriptions */
+
+    /* ----------------------------------------------------- rider pricing */
+
+    /**
+     * A rider sets what they charge.
+     *
+     * Kept on the rider rather than on the package they bought: it is how
+     * they price their work, not a term of a purchase, and it should survive
+     * the package running out. The platform's own figures are the fallback
+     * for anyone who has not set one.
+     *
+     * Bounded against the platform rates so a rider cannot quietly put
+     * themselves far outside what passengers are being shown. The offer
+     * bounds catch it again at the point of offering, but a rider deserves
+     * to be told when they type it, not when they try to use it.
+     */
+    public function setRiderPricing(Rider $rider, ?float $base, ?float $perKm): Rider
+    {
+        $s = $this->settings();
+
+        if (! $s['rider_price']) {
+            throw new RideException(__('Riders cannot set their own prices right now.'));
+        }
+
+        // Clearing both puts the rider back on the platform's rates.
+        if ($base === null && $perKm === null) {
+            $rider->update(['base_fare' => null, 'per_km' => null, 'pricing_set_at' => null]);
+
+            return $rider->fresh();
+        }
+
+        if ($base === null || $perKm === null) {
+            throw new RideException(__('Set both a base price and a price per kilometre.'));
+        }
+
+        if ($base < 0 || $perKm < 0) {
+            throw new RideException(__('Prices cannot be negative.'));
+        }
+
+        $maxBase  = $s['base'] > 0 ? $s['base'] * max(1.0, $s['offer_max']) : null;
+        $maxPerKm = $s['per_km'] > 0 ? $s['per_km'] * max(1.0, $s['offer_max']) : null;
+
+        if ($maxBase !== null && $base > $maxBase) {
+            throw new RideException(__('Your base price cannot be above :max.', [
+                'max' => float_amount_with_currency_symbol(round($maxBase, 2)),
+            ]));
+        }
+
+        if ($maxPerKm !== null && $perKm > $maxPerKm) {
+            throw new RideException(__('Your price per kilometre cannot be above :max.', [
+                'max' => float_amount_with_currency_symbol(round($maxPerKm, 2)),
+            ]));
+        }
+
+        $rider->update([
+            'base_fare'      => round($base, 2),
+            'per_km'         => round($perKm, 2),
+            'pricing_set_at' => now(),
+        ]);
+
+        return $rider->fresh();
+    }
+
+    /* ------------------------------------------------------------- offers */
+
+    /**
+     * The range an offer for this trip must fall inside.
+     *
+     * Bounded both ways. Without a floor a rider can offer to carry somebody
+     * for nothing to win the work and then press for cash on arrival; without
+     * a ceiling a rider who happens to be the only one nearby can name any
+     * price at all. The platform estimate is the anchor, and the two
+     * multipliers are an admin setting.
+     */
+    public function offerBounds(Ride $ride): array
+    {
+        $s = $this->settings();
+
+        $anchor = (float) ($ride->estimate_fare ?: $ride->fare);
+
+        return [
+            'anchor' => round($anchor, 2),
+            'min'    => round($anchor * max(0.05, $s['offer_min']), 2),
+            'max'    => round($anchor * max(1.0, $s['offer_max']), 2),
+        ];
+    }
+
+    /**
+     * What this rider would charge for this trip, clamped to the bounds.
+     *
+     * Used to fill the offer box in, so a rider who has set a price of their
+     * own does not retype it on every request.
+     */
+    public function suggestedOffer(Rider $rider, Ride $ride): float
+    {
+        $bounds = $this->offerBounds($ride);
+        $own    = $rider->priceFor((float) $ride->distance_km);
+
+        if ($own === null) {
+            return $bounds['anchor'];
+        }
+
+        return round(min($bounds['max'], max($bounds['min'], $own)), 2);
+    }
+
+    /**
+     * A rider tells a passenger what they would carry them for.
+     *
+     * This is the rider's half of the handshake: the passenger has asked for
+     * a ride, and this is a rider putting themselves forward with a price.
+     * Nothing moves until the passenger accepts one.
+     *
+     * Re-offering replaces the figure already sent rather than adding a
+     * second, so a passenger comparing riders sees one price each.
+     */
+    public function sendOffer(Rider $rider, int $rideId, float $fare, ?string $note = null, ?int $etaMin = null): RideOffer
+    {
+        if (! $rider->isAvailable()) {
+            throw new RideException(__('Go online before offering a trip.'));
+        }
+
+        $entitlement = $this->canRide($rider);
+
+        if (! $entitlement['allowed']) {
+            throw new RideException($entitlement['reason']);
+        }
+
+        if ($this->activeTripFor($rider)) {
+            throw new RideException(__('Finish your current trip first.'));
+        }
+
+        $ride = Ride::where('id', $rideId)
+            ->where('status', Ride::SEARCHING)
+            ->whereNull('rider_id')
+            ->first();
+
+        if (! $ride) {
+            throw new RideException(__('That trip is no longer open.'));
+        }
+
+        if ((int) $ride->passenger_id === (int) $rider->user_id) {
+            throw new RideException(__('You cannot offer on your own trip.'));
+        }
+
+        $bounds = $this->offerBounds($ride);
+        $fare   = round($fare, 2);
+
+        if ($fare < $bounds['min'] || $fare > $bounds['max']) {
+            throw new RideException(__('Your price must be between :min and :max for this trip.', [
+                'min' => float_amount_with_currency_symbol($bounds['min']),
+                'max' => float_amount_with_currency_symbol($bounds['max']),
+            ]));
+        }
+
+        $offer = RideOffer::firstOrNew([
+            'ride_id'  => $ride->id,
+            'rider_id' => $rider->id,
+        ]);
+
+        if ($offer->exists && $offer->status === RideOffer::ACCEPTED) {
+            throw new RideException(__('That offer has already been accepted.'));
+        }
+
+        $offer->fill([
+            'fare'    => $fare,
+            'note'    => $note ? mb_substr($note, 0, 255) : null,
+            'eta_min' => $etaMin,
+            'status'  => RideOffer::PENDING,
+        ])->save();
+
+        return $offer->fresh();
+    }
+
+    /** A rider takes their price back off the table. */
+    public function withdrawOffer(Rider $rider, int $offerId): void
+    {
+        $offer = RideOffer::where('id', $offerId)
+            ->where('rider_id', $rider->id)
+            ->first();
+
+        if (! $offer) {
+            throw new RideException(__('That offer is not yours.'));
+        }
+
+        if ($offer->status === RideOffer::ACCEPTED) {
+            throw new RideException(__('That offer has been accepted — cancel the trip instead.'));
+        }
+
+        $offer->update(['status' => RideOffer::WITHDRAWN]);
+    }
+
+    /** Offers a rider is currently waiting on. */
+    public function pendingOffersFor(Rider $rider): Collection
+    {
+        return RideOffer::where('rider_id', $rider->id)
+            ->where('status', RideOffer::PENDING)
+            ->whereHas('ride', fn ($q) => $q->where('status', Ride::SEARCHING))
+            ->with('ride.passenger')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * The riders who have offered on this trip, cheapest first.
+     *
+     * Offers from riders who have since gone offline or picked up another
+     * trip are left out: showing a passenger a price nobody can honour wastes
+     * the one decision they have to make.
+     */
+    public function offersOn(Ride $ride): Collection
+    {
+        return RideOffer::where('ride_id', $ride->id)
+            ->where('status', RideOffer::PENDING)
+            // rider.user as well: the screens fall back to the account name
+            // when a rider left full_name blank, and without this that is a
+            // query per offer.
+            ->with(['rider.vehicleType', 'rider.user'])
+            ->get()
+            ->filter(fn (RideOffer $o) => $o->rider && $o->rider->isAvailable())
+            ->sortBy('fare')
+            ->values();
+    }
+
+    /**
+     * The passenger picks a rider.
+     *
+     * The fare on the trip becomes the one that was offered, and the wallet
+     * is squared up against the estimate already held: a dearer offer takes
+     * the difference, a cheaper one gives it back. The passenger is never
+     * charged anything they have not just agreed to on screen.
+     *
+     * The trip is claimed with a conditional update, the same way a rider
+     * accepting claims one, so a passenger accepting an offer at the moment
+     * a rider accepts directly cannot produce two riders on one trip.
+     */
+    public function acceptOffer(Ride $ride, int $offerId): Ride
+    {
+        if ($ride->status !== Ride::SEARCHING || $ride->rider_id !== null) {
+            throw new RideException(__('That trip already has a rider.'));
+        }
+
+        $offer = RideOffer::where('id', $offerId)
+            ->where('ride_id', $ride->id)
+            ->where('status', RideOffer::PENDING)
+            ->first();
+
+        if (! $offer) {
+            throw new RideException(__('That offer is no longer available.'));
+        }
+
+        $rider = $offer->rider;
+
+        if (! $rider || ! $rider->isAvailable()) {
+            throw new RideException(__('That rider is no longer available.'));
+        }
+
+        if (! $this->mayRide($rider)) {
+            throw new RideException(__('That rider cannot take trips right now.'));
+        }
+
+        if ($this->activeTripFor($rider)) {
+            throw new RideException(__('That rider has just taken another trip.'));
+        }
+
+        return DB::transaction(function () use ($ride, $offer, $rider) {
+            $held  = (float) ($ride->estimate_fare ?: $ride->fare);
+            $agreed = (float) $offer->fare;
+            $delta  = round($agreed - $held, 2);
+
+            // Square the wallet before claiming the trip: if the passenger
+            // cannot cover a dearer offer, nothing should have moved.
+            if ($delta > 0) {
+                $this->debit(
+                    $ride->passenger_id,
+                    $delta,
+                    'Ride Booking',
+                    __('Trip #:id — agreed fare above the estimate', ['id' => $ride->id])
+                );
+            } elseif ($delta < 0) {
+                $this->credit(
+                    $ride->passenger_id,
+                    abs($delta),
+                    'Ride Refund',
+                    __('Trip #:id — agreed fare below the estimate', ['id' => $ride->id])
+                );
+            }
+
+            $claimed = Ride::where('id', $ride->id)
+                ->where('status', Ride::SEARCHING)
+                ->whereNull('rider_id')
+                ->update([
+                    'rider_id'          => $rider->id,
+                    'status'            => Ride::ACCEPTED,
+                    'fare'              => $agreed,
+                    'accepted_offer_id' => $offer->id,
+                    'accepted_at'       => now(),
+                    'updated_at'        => now(),
+                ]);
+
+            if (! $claimed) {
+                // Somebody else got there between the checks above and here.
+                throw new RideException(__('That trip already has a rider.'));
+            }
+
+            $offer->update(['status' => RideOffer::ACCEPTED]);
+
+            RideOffer::where('ride_id', $ride->id)
+                ->where('id', '!=', $offer->id)
+                ->where('status', RideOffer::PENDING)
+                ->update(['status' => RideOffer::DECLINED, 'updated_at' => now()]);
+
+            return $ride->fresh();
+        });
+    }
+
+    /**
+     * Close the offers on a trip that is over.
+     *
+     * Called wherever a trip stops being open. Without it a rider keeps
+     * seeing a price they named for a trip that no longer exists.
+     */
+    protected function closeOffers(Ride $ride): void
+    {
+        RideOffer::where('ride_id', $ride->id)
+            ->where('status', RideOffer::PENDING)
+            ->update(['status' => RideOffer::EXPIRED, 'updated_at' => now()]);
+    }
+
+    /* --------------------------------------------------- may this rider work */
+
+    /**
+     * Whether this rider may take a trip, and on what.
+     *
+     * There are two ways to be allowed to ride. A rider starts with a few
+     * free trips so they can earn before they spend, and after those they
+     * ride on a package they have bought. Every gate in this class asks this
+     * one question rather than looking for a subscription directly, so the
+     * trial cannot be forgotten in one place and honoured in another.
+     *
+     * Returns the reason as well as the answer: a rider who cannot work
+     * needs to be told which of the two has run out.
+     */
+    public function canRide(Rider $rider): array
+    {
+        if (! $rider->isApproved()) {
+            return [
+                'allowed'   => false,
+                'via'       => null,
+                'free_left' => 0,
+                'package'   => null,
+                'reason'    => __('Your rider account is not approved yet.'),
+            ];
+        }
+
+        $freeLeft = $rider->freeRidesLeft();
+
+        if ($freeLeft > 0) {
+            return [
+                'allowed'   => true,
+                'via'       => 'trial',
+                'free_left' => $freeLeft,
+                'package'   => null,
+                'reason'    => null,
+            ];
+        }
+
+        $subscription = $this->activeSubscriptionFor($rider);
+
+        if ($subscription) {
+            return [
+                'allowed'   => true,
+                'via'       => 'package',
+                'free_left' => 0,
+                'package'   => $subscription,
+                'reason'    => null,
+            ];
+        }
+
+        return [
+            'allowed'   => false,
+            'via'       => null,
+            'free_left' => 0,
+            'package'   => null,
+            'reason'    => __('Your free trips are used up. Choose a package to keep riding.'),
+        ];
+    }
+
+    /** The short form, for the places that only need yes or no. */
+    public function mayRide(Rider $rider): bool
+    {
+        return $this->canRide($rider)['allowed'];
+    }
 
     /**
      * The package a rider may ride on right now, or null.
@@ -765,6 +1180,26 @@ class RideService
      */
     public function consumeTrip(Rider $rider): void
     {
+        /*
+         * Free trips are spent first, with a conditional update rather than
+         * a read and a write: two trips finishing at once cannot both claim
+         * the last free one. Whoever's statement changes a row has it, and
+         * the other falls through to the package.
+         */
+        $allowance = (int) (get_static_option('ride_free_trial_rides') ?? 3);
+
+        $tookFreeTrip = DB::table('riders')
+            ->where('id', $rider->id)
+            ->where('free_rides_used', '<', $allowance)
+            ->update([
+                'free_rides_used' => DB::raw('free_rides_used + 1'),
+                'updated_at'      => now(),
+            ]);
+
+        if ($tookFreeTrip) {
+            return;
+        }
+
         $subscription = RiderSubscription::where('rider_id', $rider->id)
             ->where('status', RiderSubscription::ACTIVE)
             ->orderByDesc('id')
@@ -834,7 +1269,9 @@ class RideService
                 'ride_limit'      => $package->ride_limit,
                 'rides_used'      => 0,
                 'starts_at'       => now(),
-                'ends_at'         => now()->addDays(max(1, (int) $package->duration_days)),
+                // Sold by the trip, not by the week: the package lasts until
+                // its trips are gone, however long the rider takes over them.
+                'ends_at'         => null,
                 'status'          => RiderSubscription::ACTIVE,
             ]);
         });
@@ -885,6 +1322,8 @@ class RideService
                 if (! $won) {
                     return;
                 }
+
+                $this->closeOffers($ride);
 
                 if ($ride->payment_state === Ride::PAY_HELD) {
                     $this->credit(

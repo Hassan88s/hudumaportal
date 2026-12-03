@@ -90,6 +90,58 @@
                                 @endforeach
                             </div>
 
+                            <h5 class="mb-3 mt-3">{{ __('Starting out, and rider pricing') }}</h5>
+                            <p class="text-muted small">
+                                {{ __('A rider takes a few trips before they have to buy anything. After that they ride on a package, which lasts until its trips are used up rather than until a date.') }}
+                            </p>
+
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label for="ride_free_trial_rides">{{ __('Free trips for a new rider') }}</label>
+                                    <input type="number" step="1" min="0" max="50"
+                                           class="form-control" id="ride_free_trial_rides" name="ride_free_trial_rides"
+                                           value="{{ old('ride_free_trial_rides', $settings['ride_free_trial_rides']) }}" required>
+                                    <div class="text-muted small">
+                                        {{ __('Counted in trips completed. Set 0 to require a package from the first trip.') }}
+                                    </div>
+                                    @error('ride_free_trial_rides')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+
+                                <div class="col-md-4 mb-3">
+                                    <label for="ride_offer_min_multiplier">{{ __('Lowest a rider may offer') }}</label>
+                                    <input type="number" step="0.05" min="0.05" max="1"
+                                           class="form-control" id="ride_offer_min_multiplier" name="ride_offer_min_multiplier"
+                                           value="{{ old('ride_offer_min_multiplier', $settings['ride_offer_min_multiplier']) }}" required>
+                                    <div class="text-muted small">
+                                        {{ __('As a share of the estimate. 0.6 means a rider cannot offer below 60% of it.') }}
+                                    </div>
+                                    @error('ride_offer_min_multiplier')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+
+                                <div class="col-md-4 mb-3">
+                                    <label for="ride_offer_max_multiplier">{{ __('Highest a rider may offer') }}</label>
+                                    <input type="number" step="0.05" min="1" max="5"
+                                           class="form-control" id="ride_offer_max_multiplier" name="ride_offer_max_multiplier"
+                                           value="{{ old('ride_offer_max_multiplier', $settings['ride_offer_max_multiplier']) }}" required>
+                                    <div class="text-muted small">
+                                        {{ __('1.6 means a rider cannot ask more than 60% above the estimate. This also caps the prices a rider may set for themselves.') }}
+                                    </div>
+                                    @error('ride_offer_max_multiplier')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+                            </div>
+
+                            <div class="custom-control custom-switch mb-4">
+                                <input type="checkbox" class="custom-control-input" id="ride_rider_pricing_enabled"
+                                       name="ride_rider_pricing_enabled" value="1"
+                                       {{ old('ride_rider_pricing_enabled', $settings['ride_rider_pricing_enabled']) == '1' ? 'checked' : '' }}>
+                                <label class="custom-control-label" for="ride_rider_pricing_enabled">
+                                    {{ __('Riders may set their own prices and offer them to passengers') }}
+                                </label>
+                                <div class="text-muted small mt-1">
+                                    {{ __('With this on, a passenger asking for a ride is shown the prices riders offer and picks one. With it off, every trip is carried at the fare worked out above.') }}
+                                </div>
+                            </div>
+
                             <h5 class="mb-3 mt-3">{{ __('How a trip is estimated') }}</h5>
                             <p class="text-muted small">
                                 {{ __('A fare is worked out before the trip happens, so distance and time have to be estimated. These three numbers are those estimates.') }}

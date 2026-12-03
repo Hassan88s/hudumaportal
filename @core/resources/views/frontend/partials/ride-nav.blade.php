@@ -13,7 +13,20 @@
     @php
         $rideListClass = $listClass ?? 'list';
         $isSeller = (int) auth('web')->user()->user_type === 0;
+        // Only a seller may apply, so a buyer can never have a rider row.
         $myRider  = $isSeller ? \App\Rider::where('user_id', auth('web')->id())->first() : null;
+
+        /*
+         * Somebody carrying passengers is not looking for a lift. The link
+         * goes once they have applied and stays gone while they are riding.
+         * A rejected or suspended rider is not carrying anyone, so booking
+         * comes back for them rather than leaving them with neither side.
+         */
+        $ridesAsRider = $myRider && in_array(
+            (int) $myRider->status,
+            [\App\Rider::PENDING, \App\Rider::APPROVED],
+            true
+        );
 
         /*
          * Recruiting can be switched off without stranding anyone: a seller
@@ -24,9 +37,11 @@
             && ($myRider || get_static_option('ride_show_rider_link') == '1');
     @endphp
 
-    <li class="{{ $rideListClass }} @if(request()->is('ride') || request()->is('ride/*')) active @endif">
-        <a href="{{ route('ride.index') }}"><i class="las la-motorcycle"></i> {{ __('Book a ride') }}</a>
-    </li>
+    @if (! $ridesAsRider)
+        <li class="{{ $rideListClass }} @if(request()->is('ride') || request()->is('ride/*')) active @endif">
+            <a href="{{ route('ride.index') }}"><i class="las la-motorcycle"></i> {{ __('Book a ride') }}</a>
+        </li>
+    @endif
 
     @if ($showRider)
         <li class="{{ $rideListClass }} @if(request()->is('rider*')) active @endif">
