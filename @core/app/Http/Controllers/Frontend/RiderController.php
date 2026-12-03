@@ -407,12 +407,21 @@ class RiderController extends Controller
             'offer_url'  => route('rider.offer.send', $ride->id),
             'suggested'  => $rides->suggestedOffer($rider, $ride),
             'bounds'     => $rides->offerBounds($ride),
-            'my_offer'   => optional(
-                \App\RideOffer::where('ride_id', $ride->id)
+            // The offer this rider already has standing on the trip, if any.
+            // It carries its own id so the screen can offer to take it back,
+            // and the formatted figure so the card is not left printing a
+            // bare 10259.55 next to fares that are shown with a currency.
+            'my_offer'   => ($mine = \App\RideOffer::where('ride_id', $ride->id)
                     ->where('rider_id', $rider->id)
                     ->whereIn('status', [\App\RideOffer::PENDING, \App\RideOffer::ACCEPTED])
-                    ->first()
-            )->fare,
+                    ->first())
+                ? [
+                    'id'           => $mine->id,
+                    'fare'         => (float) $mine->fare,
+                    'label'        => $cur . ' ' . number_format($mine->fare, 0),
+                    'withdraw_url' => route('rider.offer.withdraw', $mine->id),
+                ]
+                : null,
         ])->values();
     }
 
@@ -661,8 +670,13 @@ class RiderController extends Controller
         }
 
         return response()->json([
-            'ok'      => true,
-            'offer'   => ['id' => $offer->id, 'fare' => (float) $offer->fare],
+            'ok'    => true,
+            'offer' => [
+                'id'           => $offer->id,
+                'fare'         => (float) $offer->fare,
+                'label'        => app(RideService::class)->currency() . ' ' . number_format($offer->fare, 0),
+                'withdraw_url' => route('rider.offer.withdraw', $offer->id),
+            ],
             'message' => __('Your price has been sent. The passenger will choose from the riders who offered.'),
         ]);
     }

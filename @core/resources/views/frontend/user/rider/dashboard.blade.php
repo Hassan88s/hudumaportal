@@ -355,6 +355,9 @@
         sending: @json(__('Sending…')),
         sent:    @json(__('Price sent — waiting')),
         yours:   @json(__('You offered :amount')),
+        waitPax: @json(__('Waiting for the passenger to choose.')),
+        pull:    @json(__('Take my offer back')),
+        pulling: @json(__('Taking it back…')),
         range:   @json(__('Between :min and :max')),
         bad:     @json(__('That price is outside the range for this trip.'))
     };
@@ -382,9 +385,18 @@
             + '<div class="leg"><b>' + @json(__('Drop off')) + '</b><br>'
             + escapeHtml(r.dropoff) + '</div>';
 
+        /*
+         * Taking the trip outright, at the price the platform worked out.
+         *
+         * A rider who has already named their own price is out of this
+         * route: the trip is with the passenger, who is choosing between
+         * the riders who offered. Leaving the button there let a rider
+         * undercut their own offer by one tap, and read as though the
+         * offer had not been sent.
+         */
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'btn';
+        btn.className = 'btn take';
         btn.textContent = R.take;
         btn.addEventListener('click', function () {
             btn.disabled = true;
@@ -407,7 +419,7 @@
         el.appendChild(head);
         el.appendChild(who);
         el.appendChild(legs);
-        el.appendChild(btn);
+        if (!r.my_offer) { el.appendChild(btn); }
         el.appendChild(offerRow(r, el));
 
         return el;
@@ -425,9 +437,7 @@
         wrap.className = 'offer';
 
         if (r.my_offer) {
-            wrap.innerHTML = '<div class="offer-sent">'
-                + R.yours.replace(':amount', escapeHtml(String(r.my_offer)))
-                + '</div>';
+            showSent(wrap, cardEl, r.my_offer);
             return wrap;
         }
 
@@ -466,7 +476,13 @@
                 .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
                 .then(function (res) {
                     if (!res.ok || !res.d.ok) { throw new Error(res.d.message || R.gone); }
-                    wrap.innerHTML = '<div class="offer-sent">' + R.sent + '</div>';
+
+                    // The trip is now with the passenger, so the outright
+                    // take goes with the input it replaces.
+                    var take = cardEl.querySelector('.take');
+                    if (take) { take.remove(); }
+
+                    showSent(wrap, cardEl, res.d.offer);
                 })
                 .catch(function (e) {
                     send.disabled = false;
@@ -485,6 +501,55 @@
         wrap.appendChild(hint);
 
         return wrap;
+    }
+
+    /*
+     * What a trip looks like once this rider has named a price: the figure
+     * they sent, who it is with, and the one way out of it.
+     *
+     * Withdrawing repaints from the server rather than putting the input
+     * back by hand -- by then the trip may be gone or already given to
+     * somebody else, and the server is the only thing that knows.
+     */
+    function showSent(wrap, cardEl, offer) {
+        wrap.innerHTML = '';
+
+        var line = document.createElement('div');
+        line.className = 'offer-sent';
+        line.textContent = R.yours.replace(':amount', offer.label || offer.fare);
+
+        var note = document.createElement('div');
+        note.className = 'offer-hint';
+        note.textContent = R.waitPax;
+
+        wrap.appendChild(line);
+        wrap.appendChild(note);
+
+        if (!offer.withdraw_url) { return; }
+
+        var pull = document.createElement('button');
+        pull.type = 'button';
+        pull.className = 'btn btn-ghost btn-sm';
+        pull.style.marginTop = '10px';
+        pull.textContent = R.pull;
+
+        pull.addEventListener('click', function () {
+            pull.disabled = true;
+            pull.textContent = R.pulling;
+
+            post(offer.withdraw_url, {})
+                .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
+                .then(function (res) {
+                    if (!res.ok || !res.d.ok) { throw new Error(res.d.message || R.gone); }
+                    pollRequests();
+                })
+                .catch(function (e) {
+                    note.textContent = e.message || R.gone;
+                    setTimeout(function () { cardEl.remove(); pollRequests(); }, 1200);
+                });
+        });
+
+        wrap.appendChild(pull);
     }
 
     function escapeHtml(s) {
