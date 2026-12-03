@@ -113,7 +113,7 @@
             <strong>{{ trans_choice('{1} :count free trip left|[2,*] :count free trips left',
                 $entitlement['free_left'], ['count' => $entitlement['free_left']]) }}</strong>
             <div style="margin-top:6px">
-                {{ __('Nothing to buy yet — carry passengers and keep the whole fare. Choose a package when these run out.') }}
+                {{ __('Nothing to pay yet — carry passengers and keep the whole fare. Subscribe to a package when these run out.') }}
             </div>
             <a href="{{ route('rider.packages') }}" class="link" style="display:inline-block;margin-top:8px">
                 {{ __('See packages') }} &rsaquo;

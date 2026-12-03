@@ -39,7 +39,7 @@
 
     @if (! $ridesAsRider)
         <li class="{{ $rideListClass }} @if(request()->is('ride') || request()->is('ride/*')) active @endif">
-            <a href="{{ route('ride.index') }}"><i class="las la-motorcycle"></i> {{ __('Book a ride') }}</a>
+            <a href="{{ route('ride.index') }}"><i class="las la-taxi"></i> {{ __('Book a ride') }}</a>
         </li>
     @endif
 

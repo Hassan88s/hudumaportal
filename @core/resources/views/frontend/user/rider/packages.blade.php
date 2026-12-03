@@ -79,14 +79,14 @@
             <strong>{{ trans_choice('{1} :count free trip left|[2,*] :count free trips left',
                 $entitlement['free_left'], ['count' => $entitlement['free_left']]) }}</strong>
             <div style="margin-top:6px">
-                {{ __('You can start carrying passengers now, with nothing to buy. Once your free trips are gone you choose a package below to keep going.') }}
+                {{ __('You can start carrying passengers now, with nothing to pay. Once your free trips are gone you subscribe to a package below to keep going.') }}
             </div>
         </div>
     @else
         <div class="card warn">
             <strong>{{ __('Your free trips are used up.') }}</strong>
             <div style="margin-top:6px">
-                {{ __('Choose a package below to keep taking trips. You keep the whole fare on every trip you carry.') }}
+                {{ __('Subscribe to a package below to keep taking trips. You keep the whole fare on every trip you carry.') }}
             </div>
         </div>
     @endif
@@ -121,7 +121,7 @@
             @endif
 
             <form method="POST" action="{{ route('rider.packages.buy', $package->id) }}"
-                  onsubmit="return confirm('{{ __('Buy :name for :price?', ['name' => $package->name, 'price' => $currency . ' ' . number_format($package->price, 0)]) }}')">
+                  onsubmit="return confirm('{{ __('Subscribe to :name for :price?', ['name' => $package->name, 'price' => $currency . ' ' . number_format($package->price, 0)]) }}')">
                 @csrf
 
                 @if ($pricing_open)
@@ -146,7 +146,7 @@
 
                 <button type="submit" class="btn" @unless ($affordable) disabled @endunless>
                     @if ($affordable)
-                        {{ $current ? __('Switch to this') : __('Buy this') }}
+                        {{ $current ? __('Switch to this') : __('Subscribe') }}
                     @else
                         {{ __('Not enough in your wallet') }}
                     @endif
@@ -164,7 +164,7 @@
 
     @if ($current && $packages->count())
         <p class="muted" style="text-align:center; font-size:13px; margin-top:4px">
-            {{ __('Buying another package replaces the one you are on. Any trips left on it are not carried over.') }}
+            {{ __('Subscribing to another package replaces the one you are on. Any trips left on it are not carried over.') }}
         </p>
     @endif
 

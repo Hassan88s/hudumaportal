@@ -213,6 +213,9 @@ class RideController extends Controller
                 'phone'  => $rider->phone,
                 'plate'  => $rider->bike_plate,
                 'model'  => $rider->bike_model,
+                // Three vehicle categories exist, so the card cannot assume
+                // a motorbike: the rider's own category names its icon.
+                'icon'   => optional($rider->vehicleType)->icon() ?: 'las la-user',
                 'rating' => $rider->rating_count ? $rider->averageRating() : null,
                 'trips'  => (int) $rider->total_trips,
                 'lat'    => $rider->last_lat !== null ? (float) $rider->last_lat : null,

@@ -50,4 +50,39 @@ class RideVehicleType extends Model
     {
         return static::orderBy('sort_order')->orderBy('id')->get();
     }
+    /**
+     * A line-awesome class for this category.
+     *
+     * Matched on slug rather than name, because an admin renaming
+     * "Motorbike" to "Boda" should not turn the icon into the default. An
+     * unknown slug gets the neutral one: a new category is better off
+     * without a picture than wearing somebody else's.
+     */
+    public function icon(): string
+    {
+        return [
+            'motorbike' => 'las la-motorcycle',
+            'bike'      => 'las la-motorcycle',
+            'boda'      => 'las la-motorcycle',
+            'car'       => 'las la-car-side',
+            'taxi'      => 'las la-taxi',
+            'rickshaw'  => 'las la-shuttle-van',
+            'tuktuk'    => 'las la-shuttle-van',
+            'bajaji'    => 'las la-shuttle-van',
+            'van'       => 'las la-shuttle-van',
+            'truck'     => 'las la-truck',
+        ][$this->slug] ?? 'las la-taxi';
+    }
+
+    /**
+     * The category name for use inside a sentence, lower-cased unless it
+     * reads as a proper noun. "Photo of the car", not "Photo of the Car".
+     */
+    public function inlineName(): string
+    {
+        $name = __($this->name);
+
+        return $name === ucfirst(strtolower($name)) ? strtolower($name) : $name;
+    }
+
 }

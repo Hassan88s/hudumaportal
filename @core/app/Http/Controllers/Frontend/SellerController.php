@@ -3886,7 +3886,14 @@ $remaning_balance = $remaning_balance + $partial_payment_sum;
                 if (!$request->hasFile($field)) return optional($old_image)->{$field};
                 $file = $request->file($field);
                 $name = $prefix . '_' . $user . '_' . time() . '_' . \Str::random(6) . '.' . strtolower($file->getClientOriginalExtension());
-                $file->move(public_path('assets/uploads/seller-verify'), $name);
+                /*
+                 * Not public_path(): that is @core/public, which the web
+                 * server does not serve. index.php sits one level above
+                 * @core and that folder is the document root, so a file
+                 * written under public_path() 404s however correct the
+                 * stored path looks.
+                 */
+                $file->move(base_path('../assets/uploads/seller-verify'), $name);
                 return 'assets/uploads/seller-verify/' . $name;
             };
 

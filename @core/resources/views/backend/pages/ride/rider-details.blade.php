@@ -52,7 +52,7 @@
                                             __('Licence number') => $rider->licence_number,
                                             __('Licence expiry') => optional($rider->licence_expiry)->format('d/m/Y'),
                                             __('Plate')          => $rider->bike_plate,
-                                            __('Bike')           => $rider->bike_model,
+                                            __('Vehicle')        => $rider->bike_model,
                                             __('Applied')        => optional($rider->submitted_at)->format('d/m/Y H:i'),
                                             __('Status')         => $rider->statusLabel(),
                                             __('Trips')          => $rider->total_trips,
@@ -135,8 +135,8 @@
                                     $docs = [
                                         'national_id_photo' => __('National ID'),
                                         'licence_photo'     => __('Driving licence'),
-                                        'bike_reg_photo'    => __('Bike registration'),
-                                        'bike_photo'        => __('Photo of the bike'),
+                                        'bike_reg_photo'    => __('Vehicle registration'),
+                                        'bike_photo'        => __('Photo of the vehicle'),
                                         'insurance_photo'   => __('Insurance'),
                                     ];
                                 @endphp

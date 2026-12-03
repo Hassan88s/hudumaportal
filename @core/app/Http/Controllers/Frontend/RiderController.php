@@ -48,9 +48,21 @@ class RiderController extends Controller
             return $this->storeApplication($request, $rider);
         }
 
+        $s = app(RideService::class)->settings();
+
         return view('frontend.user.rider.apply', [
             'rider'      => $rider,
             'categories' => RideVehicleType::active()->orderBy('sort_order')->orderBy('id')->get(),
+            // What a rider charges is part of signing up, not an afterthought
+            // on the packages screen: they are telling us their trade.
+            'pricing_open' => $s['rider_price'],
+            'currency'     => app(RideService::class)->currency(),
+            'platform'     => [
+                'base'     => $s['base'],
+                'per_km'   => $s['per_km'],
+                'max_mult' => $s['offer_max'],
+            ],
+            'free_trial' => (int) $s['free_trial'],
         ]);
     }
 
@@ -60,6 +72,20 @@ class RiderController extends Controller
         // one may correct a document. Both land here, so a file is required
         // only when there is not already one on file.
         $needs = fn (string $field) => (optional($rider)->{$field} ? 'nullable' : 'required') . '|' . self::DOC_RULES;
+
+        /*
+         * Prices go through the validator rather than RideService here: the
+         * rider record may not exist yet, and setRiderPricing refuses anyone
+         * not approved. The ceiling is the same one it enforces, so a figure
+         * accepted on this form is accepted later too -- and a rejected one
+         * comes back as a field error beside the box, not as a toast.
+         */
+        $s       = app(RideService::class)->settings();
+        $ceiling = function (string $key) use ($s) {
+            $cap = $s[$key] > 0 ? $s[$key] * max(1.0, $s['offer_max']) : 0;
+
+            return $cap > 0 ? '|max:' . round($cap, 2) : '';
+        };
 
         $request->validate([
             'vehicle_type_id'   => 'required|integer|exists:ride_vehicle_types,id',
@@ -75,8 +101,12 @@ class RiderController extends Controller
             'bike_reg_photo'    => $needs('bike_reg_photo'),
             'bike_photo'        => 'nullable|' . self::DOC_RULES,
             'insurance_photo'   => 'nullable|' . self::DOC_RULES,
+            'base_fare'         => 'nullable|required_with:per_km|numeric|min:0' . $ceiling('base'),
+            'per_km'            => 'nullable|required_with:base_fare|numeric|min:0' . $ceiling('per_km'),
         ], [
-            'licence_expiry.after' => __('That licence has already expired.'),
+            'licence_expiry.after'     => __('That licence has already expired.'),
+            'base_fare.required_with'  => __('Give a base price as well, or leave both empty.'),
+            'per_km.required_with'     => __('Give a price per kilometre as well, or leave both empty.'),
         ]);
 
         $data = $request->only([
@@ -98,6 +128,18 @@ class RiderController extends Controller
             }
         }
 
+        /*
+         * Blank means "use the platform's rates", which is null rather than
+         * zero. Both figures move together: one alone cannot price a trip.
+         */
+        if ($s['rider_price']) {
+            $hasBoth = $request->filled('base_fare') && $request->filled('per_km');
+
+            $data['base_fare']      = $hasBoth ? round((float) $request->input('base_fare'), 2) : null;
+            $data['per_km']         = $hasBoth ? round((float) $request->input('per_km'), 2) : null;
+            $data['pricing_set_at'] = $hasBoth ? now() : null;
+        }
+
         $data['status']           = Rider::PENDING;
         $data['rejection_reason'] = null;   // a fresh submission clears the old refusal
         $data['submitted_at']     = now();
@@ -115,6 +157,25 @@ class RiderController extends Controller
      * Returns null when nothing was uploaded for this field, so the caller can
      * tell "leave what is already there" apart from "replace it".
      */
+    /**
+     * An upload path under the directory the web server actually serves.
+     *
+     * public_path() resolves to @core/public, which nothing is ever served
+     * from here: index.php sits one level above @core, and that folder is the
+     * document root. A document written under public_path() therefore exists
+     * on disk and 404s on the web, which is what was happening to every
+     * rider document.
+     *
+     * Every other upload in this project lands in <root>/assets/uploads, and
+     * these now join them. Written as a path from base_path() rather than
+     * relative to the working directory, so it is also correct from the
+     * console and from a queue worker.
+     */
+    protected static function webRoot(string $path = ''): string
+    {
+        return rtrim(base_path('..') . '/' . ltrim($path, '/'), '/');
+    }
+
     protected function storeDocument(Request $request, string $field, string $prefix): ?string
     {
         if (! $request->hasFile($field)) {
@@ -125,7 +186,7 @@ class RiderController extends Controller
         $name = $prefix . '_' . Auth::guard('web')->id() . '_' . time() . '_'
             . Str::random(6) . '.' . strtolower($file->getClientOriginalExtension());
 
-        $file->move(public_path(self::UPLOAD_DIR), $name);
+        $file->move(self::webRoot(self::UPLOAD_DIR), $name);
 
         return self::UPLOAD_DIR . '/' . $name;
     }

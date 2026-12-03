@@ -761,6 +761,68 @@ class SystemUpgradeService
                 },
             ],
 
+            'rescue_misplaced_uploads' => [
+                'title' => 'Uploads: move rider and seller-verify files somewhere servable',
+                'run'   => function () {
+                    /*
+                     * Two uploaders used public_path(), which resolves to
+                     * @core/public. Nothing is served from there: index.php
+                     * sits one level above @core and that folder is the
+                     * document root. So those files existed on disk and 404d
+                     * on the web -- every rider document, and every
+                     * seller-verify image.
+                     *
+                     * The uploaders now write to the served directory. This
+                     * brings across what the old path collected.
+                     *
+                     * Copies rather than moves, and never overwrites. If
+                     * anything about this is wrong the originals are still
+                     * exactly where they were.
+                     */
+                    $root = dirname(base_path());   // the folder holding index.php
+                    $moved = [];
+
+                    foreach (['riders', 'seller-verify'] as $folder) {
+                        $from = base_path('public/assets/uploads/' . $folder);
+                        $to   = $root . '/assets/uploads/' . $folder;
+
+                        if (! is_dir($from)) {
+                            continue;
+                        }
+
+                        $files = array_values(array_filter(
+                            scandir($from) ?: [],
+                            fn ($f) => $f !== '.' && $f !== '..' && is_file($from . '/' . $f)
+                        ));
+
+                        if (! $files) {
+                            continue;
+                        }
+
+                        if (! is_dir($to) && ! @mkdir($to, 0755, true) && ! is_dir($to)) {
+                            throw new \RuntimeException('could not create ' . $to);
+                        }
+
+                        $copied = 0;
+
+                        foreach ($files as $file) {
+                            if (file_exists($to . '/' . $file)) {
+                                continue;   // already rescued by an earlier run
+                            }
+                            if (@copy($from . '/' . $file, $to . '/' . $file)) {
+                                $copied++;
+                            }
+                        }
+
+                        if ($copied) {
+                            $moved[] = $copied . ' into ' . $folder;
+                        }
+                    }
+
+                    return $moved ? 'copied ' . implode(', ', $moved) : null;
+                },
+            ],
+
             'ride_rider_delete_permission' => [
                 'title' => 'Rides: permission to delete a rider',
                 'run'   => function () {

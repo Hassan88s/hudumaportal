@@ -129,7 +129,8 @@
     <div class="card" id="riderCard" style="{{ $ride->rider ? '' : 'display:none' }}">
         <h2>{{ __('Your rider') }}</h2>
         <div class="who">
-            <div class="av"><i class="las la-motorcycle"></i></div>
+            <div class="av"><i id="rIcon"
+                class="{{ $ride->rider ? (optional($ride->rider->vehicleType)->icon() ?: 'las la-user') : 'las la-user' }}"></i></div>
             <div style="flex:1">
                 <div class="nm" id="rName">{{ $ride->rider ? ($ride->rider->full_name ?: optional($ride->rider->user)->name) : '' }}</div>
                 <div class="dt" id="rMeta">
@@ -260,6 +261,7 @@
         rider:  document.getElementById('riderCard'),
         rName:  document.getElementById('rName'),
         rMeta:  document.getElementById('rMeta'),
+        rIcon:  document.getElementById('rIcon'),
         rStars: document.getElementById('rStars'),
         rCall:  document.getElementById('rCall'),
         cancel: document.getElementById('cancelBox'),
@@ -386,6 +388,8 @@
             els.rider.style.display = '';
             els.rName.textContent = d.rider.name || '';
             els.rMeta.textContent = [d.rider.plate, d.rider.model].filter(Boolean).join(' · ');
+
+            if (d.rider.icon) { els.rIcon.className = d.rider.icon; }
 
             if (d.rider.rating) {
                 els.rStars.innerHTML = '<span class="st">'
