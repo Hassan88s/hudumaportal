@@ -691,6 +691,8 @@ Route::group(['prefix' => 'page-builder','middleware' => 'auth:admin','setlang']
     Route::post('/ride/rider/{id}/reject','RideManageController@reject')->name('admin.ride.rider.reject');
     Route::post('/ride/rider/{id}/suspend','RideManageController@suspend')->name('admin.ride.rider.suspend');
     Route::post('/ride/rider/{id}/restore','RideManageController@restore')->name('admin.ride.rider.restore');
+    // Removes the rider so the account can apply again. Keeps the user.
+    Route::post('/ride/rider/{id}/delete','RideManageController@deleteRider')->name('admin.ride.rider.delete');
     Route::get('/ride/settings','RideManageController@settings')->name('admin.ride.settings');
     Route::post('/ride/settings','RideManageController@settingsUpdate')->name('admin.ride.settings.update');
     Route::get('/ride/packages','RidePackageController@index')->name('admin.ride.packages');

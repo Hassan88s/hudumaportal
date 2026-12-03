@@ -197,6 +197,53 @@
                                 </div>
                             </div>
                         @endcan
+
+                        @can('ride-rider-delete')
+                            @php
+                                $liveTrips = \App\Ride::where('rider_id', $rider->id)
+                                    ->whereIn('status', \App\Ride::LIVE)->count();
+                                $confirmWord = $rider->bike_plate ?: (string) $rider->id;
+                            @endphp
+
+                            <hr class="my-4">
+                            <div class="card border-danger">
+                                <div class="card-body">
+                                    <h6 class="text-danger mb-2">{{ __('Delete this rider') }}</h6>
+                                    <p class="text-muted small mb-3">
+                                        {{ __('Removes the rider, their packages, their offers and their trips. The user account stays, so they sign in as before and can apply again from scratch.') }}
+                                        <strong>{{ __('This cannot be undone.') }}</strong>
+                                        {{ __('To stop somebody riding without losing their history, suspend them instead.') }}
+                                    </p>
+
+                                    @if ($liveTrips)
+                                        <div class="alert alert-warning mb-0">
+                                            {{ trans_choice(
+                                                '{1} This rider is on a trip right now. Close it first.|[2,*] This rider has :count trips running. Close them first.',
+                                                $liveTrips, ['count' => $liveTrips]) }}
+                                        </div>
+                                    @else
+                                        <form method="POST" action="{{ route('admin.ride.rider.delete', $rider->id) }}"
+                                              onsubmit="return confirm('{{ __('Delete this rider for good?') }}')">
+                                            @csrf
+                                            <div class="form-row align-items-end">
+                                                <div class="col-md-6 mb-2">
+                                                    <label for="confirm" class="small mb-1">
+                                                        {{ __('Type :word to confirm', ['word' => $confirmWord]) }}
+                                                    </label>
+                                                    <input type="text" class="form-control" id="confirm" name="confirm"
+                                                           autocomplete="off" placeholder="{{ $confirmWord }}" required>
+                                                </div>
+                                                <div class="col-md-6 mb-2">
+                                                    <button type="submit" class="btn btn-outline-danger btn-block">
+                                                        {{ __('Delete rider') }}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    @endif
+                                </div>
+                            </div>
+                        @endcan
                     </div>
                 </div>
             </div>

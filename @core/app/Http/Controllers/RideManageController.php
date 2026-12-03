@@ -8,6 +8,8 @@ use App\Rider;
 use App\Services\RideService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Admin side of ride booking: who may carry passengers, and what a ride costs.
@@ -19,6 +21,9 @@ class RideManageController extends Controller
         $this->middleware('permission:ride-dashboard',     ['only' => ['dashboard']]);
         $this->middleware('permission:ride-rider-list',    ['only' => ['riders', 'riderDetails']]);
         $this->middleware('permission:ride-rider-approve', ['only' => ['approve', 'reject', 'suspend', 'restore']]);
+        // Deleting a rider throws work away, so it sits behind its own
+        // permission rather than riding along with approving one.
+        $this->middleware('permission:ride-rider-delete',  ['only' => ['deleteRider']]);
         $this->middleware('permission:ride-settings',      ['only' => ['settings', 'settingsUpdate']]);
         $this->middleware('permission:ride-trip-list',     ['only' => ['trips', 'tripDetails']]);
         $this->middleware('permission:ride-trip-resolve',  ['only' => ['resolveTrip']]);
@@ -293,6 +298,95 @@ class RideManageController extends Controller
         ]);
 
         return redirect()->back()->with(FlashMsg::item_new(__('Rider restored.')));
+    }
+
+    /**
+     * Remove a rider entirely, so the account can apply again from scratch.
+     *
+     * Built for testing the application flow, and for a rider who should
+     * never have been let on at all. It is not how you stop somebody riding
+     * day to day — suspending does that, keeps their history, and can be
+     * undone.
+     *
+     * The user account is kept. Only what makes them a rider goes, so they
+     * sign in exactly as before and are treated as a new applicant.
+     *
+     * Refuses while a trip is still running: a passenger in the middle of a
+     * journey would be left attached to a rider who no longer exists, and
+     * their fare is being held against it.
+     */
+    public function deleteRider(Request $request, $id)
+    {
+        $rider = Rider::findOrFail($id);
+
+        $live = Ride::where('rider_id', $rider->id)->whereIn('status', Ride::LIVE)->count();
+
+        if ($live) {
+            return redirect()->back()->with(FlashMsg::item_new(
+                __('This rider is on a trip right now. Close the trip first, then delete them.')
+            ));
+        }
+
+        // Typing the plate back is the confirmation: a misclick cannot do
+        // this, and the field makes you look at which rider you are on.
+        $request->validate(['confirm' => 'required|string']);
+
+        $expected = $rider->bike_plate ?: (string) $rider->id;
+
+        if (trim($request->input('confirm')) !== trim($expected)) {
+            return redirect()->back()->with(FlashMsg::item_new(
+                __('That did not match :expected, so nothing was deleted.', ['expected' => $expected])
+            ));
+        }
+
+        $counts = DB::transaction(function () use ($rider) {
+            $userId = (int) $rider->user_id;
+
+            /*
+             * There are no foreign keys on these tables, so nothing cascades:
+             * children go first by hand. Offers before trips, because an offer
+             * pointing at a trip that no longer exists is worse than neither.
+             *
+             * ride_offers may not exist on a database that has not had the
+             * upgrade yet, so it is checked rather than assumed.
+             */
+            $offers = 0;
+
+            if (Schema::hasTable('ride_offers')) {
+                $offers = DB::table('ride_offers')
+                    ->whereIn('ride_id', function ($q) use ($rider, $userId) {
+                        $q->select('id')->from('rides')
+                          ->where('passenger_id', $userId)
+                          ->orWhere('rider_id', $rider->id);
+                    })
+                    ->orWhere('rider_id', $rider->id)
+                    ->delete();
+            }
+
+            $carried = Ride::where('rider_id', $rider->id)->delete();
+            $booked  = Ride::where('passenger_id', $userId)->delete();
+            $packages = DB::table('rider_subscriptions')->where('rider_id', $rider->id)->delete();
+
+            $rider->delete();
+
+            return compact('offers', 'carried', 'booked', 'packages');
+        });
+
+        \Log::warning('[Rides] rider deleted', [
+            'rider_id' => $rider->id,
+            'user_id'  => $rider->user_id,
+            'by'       => Auth::guard('admin')->user()->email ?? 'unknown',
+            'ip'       => $request->ip(),
+            'removed'  => $counts,
+        ]);
+
+        return redirect()->route('admin.ride.riders')->with(FlashMsg::item_new(
+            __('Rider deleted. The account can apply again. Removed :trips trip(s), :packages package(s) and :offers offer(s).', [
+                'trips'    => $counts['carried'] + $counts['booked'],
+                'packages' => $counts['packages'],
+                'offers'   => $counts['offers'],
+            ])
+        ));
     }
 
     /* ------------------------------------------------------------- settings */

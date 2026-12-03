@@ -761,6 +761,23 @@ class SystemUpgradeService
                 },
             ],
 
+            'ride_rider_delete_permission' => [
+                'title' => 'Rides: permission to delete a rider',
+                'run'   => function () {
+                    /*
+                     * Created and granted to nobody on purpose. Super Admin
+                     * passes every permission check through Gate::before, so
+                     * it works for them immediately, and any other role has
+                     * to have the box ticked deliberately.
+                     *
+                     * Not inherited from ride-rider-approve: approving and
+                     * suspending can both be undone, and throwing a rider's
+                     * history away cannot.
+                     */
+                    return $this->ensurePermissions(['ride-rider-delete']);
+                },
+            ],
+
             'ride_free_trial_columns' => [
                 'title' => 'Rides: free trips and a rider\'s own prices',
                 'run'   => function () {
