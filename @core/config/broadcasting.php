@@ -39,6 +39,12 @@ return [
                 'cluster' => env('PUSHER_APP_CLUSTER'),
 //                'useTLS' => true,
                 'encrypted' => true,
+                // Rider positions broadcast on every ping, so a Pusher that
+                // is slow to answer must not hold a PHP worker open while
+                // the next ping is already arriving. A push that misses its
+                // moment is worth nothing anyway: the passenger's poll is
+                // what makes sure the position is never actually lost.
+                'timeout' => (int) env('PUSHER_TIMEOUT', 3),
             ],
         ],
 

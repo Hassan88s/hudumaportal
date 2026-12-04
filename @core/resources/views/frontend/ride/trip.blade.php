@@ -251,6 +251,9 @@
 @endsection
 
 @section('script')
+@if (config('broadcasting.connections.pusher.key') && in_array((int) $ride->status, [0, 1, 2, 3], true))
+    <script src="https://js.pusher.com/7.2/pusher.min.js"></script>
+@endif
 <script>
 (function () {
     'use strict';
@@ -308,6 +311,11 @@
      * does, so that marker is moved on every poll from the position their
      * phone last reported.
      */
+    var PUSHER = {
+        key:     @json(config('broadcasting.connections.pusher.key')),
+        cluster: @json(config('broadcasting.connections.pusher.options.cluster'))
+    };
+
     var TRIP = {
         pickup:  { lat: {{ (float) $ride->pickup_lat }},  lng: {{ (float) $ride->pickup_lng }} },
         dropoff: { lat: {{ (float) $ride->dropoff_lat }}, lng: {{ (float) $ride->dropoff_lng }} },
@@ -702,6 +710,52 @@
      * exactly as it was: the trip, the fare and the rider's details do not
      * depend on a map.
      */
+    /* ------------------------------------------------------ the live feed */
+
+    /*
+     * Pusher pushes each position the moment the rider's phone reports it,
+     * instead of the passenger's screen asking every few seconds and being
+     * up to that long behind.
+     *
+     * The poll is kept, slowed right down: it is what carries the rest of
+     * the trip -- the status, the offers, the fare -- and it is also the
+     * safety net for when the socket cannot connect at all. Nothing here is
+     * required for the page to work.
+     */
+    function startLiveFeed() {
+        if (!window.Pusher || !PUSHER.key) { return; }
+
+        try {
+            var pusher = new Pusher(PUSHER.key, {
+                cluster: PUSHER.cluster,
+                forceTLS: true,
+                authEndpoint: @json(url('broadcasting/auth')),
+                auth: { headers: { 'X-CSRF-TOKEN': window.RIDER.csrf } }
+            });
+
+            var channel = pusher.subscribe('private-ride.{{ $ride->id }}');
+
+            channel.bind('rider.moved', function (d) {
+                if (!d || d.lat === undefined || d.lng === undefined) { return; }
+                initTrack();
+                showRiderAt(d.lat, d.lng);
+                freshness(0);
+            });
+
+            // Only once the socket is actually up: a subscription that was
+            // refused must not slow the poll the page then depends on.
+            channel.bind('pusher:subscription_succeeded', function () {
+                if (poll) { clearInterval(poll); poll = setInterval(check, 15000); }
+            });
+
+            channel.bind('pusher:subscription_error', function () {
+                /* the poll carries on at its normal pace */
+            });
+        } catch (e) {
+            /* no live feed; the poll is the whole story, as before */
+        }
+    }
+
     window.__trackReady = function () {
         if (!TRIP.live) { return; }
 
@@ -713,6 +767,8 @@
     };
 
     if (window.google && window.google.maps) { window.__trackReady(); }
+
+    if (TRIP.live) { startLiveFeed(); }
 })();
 </script>
 

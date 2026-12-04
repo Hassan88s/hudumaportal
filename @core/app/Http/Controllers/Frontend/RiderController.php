@@ -335,6 +335,47 @@ class RiderController extends Controller
             'last_location_at' => now(),
         ]);
 
+        /*
+         * Push it to whoever is waiting for this rider.
+         *
+         * Only on a trip that is running, and only to that trip's channel:
+         * a rider cruising for work is on the map for the dispatcher, not
+         * broadcast to anybody. The passenger's screen still polls, so a
+         * push that fails to send costs latency and nothing else.
+         */
+        $trip = app(RideService::class)->activeTripFor($rider);
+
+        if ($trip) {
+            $tripId = (int) $trip->id;
+            $lat    = (float) $request->lat;
+            $lng    = (float) $request->lng;
+
+            /*
+             * After the response, not before it.
+             *
+             * Talking to Pusher costs a TLS handshake, and PHP starts a
+             * fresh process per request, so that cost is paid every single
+             * ping -- measured here at anywhere from 90ms to several
+             * seconds. A rider pinging every five seconds must not be made
+             * to wait on it, so the phone gets its answer first and the
+             * push goes out afterwards.
+             *
+             * afterResponse() rather than a queued job: the queue is the
+             * database and nothing drains it, so a queued push would sit in
+             * that table the way everything else in it has.
+             */
+            dispatch(function () use ($tripId, $lat, $lng) {
+                try {
+                    event(new \App\Events\RiderMoved($tripId, $lat, $lng));
+                } catch (\Throwable $e) {
+                    // Pusher being unreachable is not the rider's problem:
+                    // the position is already saved and the passenger's
+                    // poll will find it.
+                    \Log::warning('[Rides] position broadcast failed: ' . $e->getMessage());
+                }
+            })->afterResponse();
+        }
+
         return response()->json(['ok' => true, 'online' => (bool) $rider->is_online]);
     }
 
