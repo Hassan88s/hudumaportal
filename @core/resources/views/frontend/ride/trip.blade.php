@@ -33,6 +33,43 @@
     }
     #trackMap.hidden { display: none; }
 
+    /* The rider on the map: the vehicle they actually drive, sitting upright
+       so it can be read, with a pointer around it facing the way they are
+       going. Upright matters more than it sounds -- a motorbike turned on
+       its side to face west is a shape nobody recognises. */
+    .rider-puck { position: absolute; width: 0; height: 0; pointer-events: none; }
+
+    .rider-puck .body {
+        position: absolute; left: 0; top: 0;
+        transform: translate(-50%, -50%);
+        width: 36px; height: 36px; border-radius: 50%;
+        background: #22c55e; border: 2.5px solid #fff;
+        box-shadow: 0 2px 9px rgba(0, 0, 0, .45);
+        display: flex; align-items: center; justify-content: center;
+    }
+
+    .rider-puck .body i { font-size: 20px; line-height: 1; color: #06231a; }
+
+    /* Hidden until the rider has moved far enough to have a direction: before
+       that the pointer would be guessing, and a guess that says north while
+       the rider drives south is worse than no pointer at all. */
+    .rider-puck .dir {
+        position: absolute; left: 0; top: 0;
+        width: 58px; height: 58px;
+        transform: translate(-50%, -50%);
+        opacity: 0; transition: transform .45s linear, opacity .3s;
+    }
+    .rider-puck.moving .dir { opacity: 1; }
+
+    .rider-puck .dir::before {
+        content: ''; position: absolute; left: 50%; top: 0;
+        transform: translateX(-50%);
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-bottom: 10px solid #22c55e;
+        filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5));
+    }
+
     .track-note { font-size: 12.5px; color: var(--muted); text-align: center; margin: -8px 0 16px; }
     .track-note.hidden { display: none; }
 
@@ -388,16 +425,73 @@
      */
     var glide = null, at = null, heading = 0;
 
-    function riderIcon(deg) {
-        return {
-            path: 'M 0,-7 L 5,6 L 0,2.6 L -5,6 Z',   // a small arrowhead
-            scale: 1.25,
-            rotation: deg,
-            fillColor: '#22c55e',
-            fillOpacity: 1,
-            strokeColor: '#ffffff',
-            strokeWeight: 1.6
+    // Whatever the rider actually drives. The poll keeps this current, since
+    // the trip has no rider at all when the page is first drawn.
+    var riderGlyph = @json($ride->rider ? (optional($ride->rider->vehicleType)->icon() ?: 'las la-motorcycle') : 'las la-motorcycle');
+
+    /*
+     * A marker the passenger can read at a glance.
+     *
+     * This is drawn as a plain element over the map rather than as a map
+     * marker, because a marker image cannot be turned: Google only rotates
+     * its own vector symbols, and a motorbike is not one of them. An element
+     * can be turned with CSS, which lets the vehicle sit upright and legible
+     * while the pointer around it swings to face the way the rider is going.
+     */
+    function makeRiderPuck(position) {
+        var o = new google.maps.OverlayView();
+
+        var el = document.createElement('div');
+        el.className = 'rider-puck';
+        el.innerHTML = '<span class="dir"></span><span class="body"><i></i></span>';
+
+        var dir   = el.querySelector('.dir');
+        var glyph = el.querySelector('.body i');
+        var shown = 0;
+
+        o.__pos = new google.maps.LatLng(position.lat, position.lng);
+
+        o.onAdd    = function () { this.getPanes().floatPane.appendChild(el); };
+        o.onRemove = function () { if (el.parentNode) { el.parentNode.removeChild(el); } };
+
+        o.draw = function () {
+            var pr = this.getProjection();
+            if (!pr) { return; }
+
+            var pt = pr.fromLatLngToDivPixel(this.__pos);
+            if (!pt) { return; }
+
+            el.style.left = pt.x + 'px';
+            el.style.top  = pt.y + 'px';
         };
+
+        o.setPosition = function (ll) {
+            this.__pos = new google.maps.LatLng(ll.lat, ll.lng);
+            this.draw();
+        };
+
+        o.getPosition = function () { return this.__pos; };
+
+        o.setGlyph = function (cls) {
+            if (cls && glyph.className !== cls) { glyph.className = cls; }
+        };
+
+        /*
+         * Turn the pointer the short way round. Going from 350 to 10 degrees
+         * is twenty degrees of turn, but a transition told to animate between
+         * those two numbers takes the long way and spins the pointer almost
+         * the whole way back, which on screen looks like the rider span round.
+         */
+        o.setHeading = function (deg) {
+            shown += ((deg - shown) % 360 + 540) % 360 - 180;
+
+            el.classList.add('moving');
+            dir.style.transform = 'translate(-50%, -50%) rotate(' + shown + 'deg)';
+        };
+
+        o.setGlyph(riderGlyph);
+
+        return o;
     }
 
     /** Degrees clockwise from north, from one point to the next. */
@@ -417,13 +511,8 @@
 
         if (!mk.rider) {
             at = to;
-            mk.rider = new google.maps.Marker({
-                position: to,
-                map: map,
-                zIndex: 999,
-                title: @json(__('Your rider')),
-                icon: riderIcon(0)
-            });
+            mk.rider = makeRiderPuck(to);
+            mk.rider.setMap(map);
 
             // Widen to take the rider in the first time they appear, then
             // leave the view alone: a map that re-centres every few seconds
@@ -463,7 +552,7 @@
             };
 
             mk.rider.setPosition(at);
-            mk.rider.setIcon(riderIcon(heading));
+            mk.rider.setHeading(heading);
 
             if (t < 1) { glide = requestAnimationFrame(step); }
             else { glide = null; at = to; }
@@ -614,7 +703,12 @@
             els.rName.textContent = d.rider.name || '';
             els.rMeta.textContent = [d.rider.plate, d.rider.model].filter(Boolean).join(' · ');
 
-            if (d.rider.icon) { els.rIcon.className = d.rider.icon; }
+            if (d.rider.icon) {
+                els.rIcon.className = d.rider.icon;
+
+                riderGlyph = d.rider.icon;
+                if (mk.rider) { mk.rider.setGlyph(riderGlyph); }
+            }
 
             // A rider who has not reported a position yet leaves the map with
             // just the two ends on it, rather than a marker at nowhere.
