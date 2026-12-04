@@ -220,6 +220,13 @@ class RideController extends Controller
                 'trips'  => (int) $rider->total_trips,
                 'lat'    => $rider->last_lat !== null ? (float) $rider->last_lat : null,
                 'lng'    => $rider->last_lng !== null ? (float) $rider->last_lng : null,
+                // How old that position is. A dot that has stopped moving
+                // because the rider's phone stopped reporting looks exactly
+                // like a dot that has stopped moving because the rider has,
+                // and the passenger deserves to be able to tell the two apart.
+                'seen_ago' => $rider->last_location_at
+                    ? max(0, now()->diffInSeconds($rider->last_location_at))
+                    : null,
             ] : null,
         ]);
     }

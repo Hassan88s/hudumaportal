@@ -36,6 +36,14 @@
     .track-note { font-size: 12.5px; color: var(--muted); text-align: center; margin: -8px 0 16px; }
     .track-note.hidden { display: none; }
 
+    /* Said out loud when the rider's phone goes quiet, because a dot that has
+       stopped looks the same whether the rider stopped or their phone did. */
+    .track-stale {
+        font-size: 12.5px; text-align: center; margin: -8px 0 16px;
+        color: var(--warn);
+    }
+    .track-stale.hidden { display: none; }
+
     .stage { text-align: center; padding: 26px 18px; }
     .stage .big { font-size: 21px; font-weight: 700; margin-bottom: 6px; }
     .stage .sub { color: var(--muted); font-size: 14px; }
@@ -140,6 +148,7 @@
 
     <div id="trackMap" class="hidden"></div>
     <div id="trackNote" class="track-note hidden">{{ __('This updates every few seconds as the rider moves.') }}</div>
+    <div id="trackStale" class="track-stale hidden"></div>
 
     <div class="card" id="riderCard" style="{{ $ride->rider ? '' : 'display:none' }}">
         <h2>{{ __('Your rider') }}</h2>
@@ -257,6 +266,8 @@
         thanks:  @json(__('Thanks for the rating.')),
         trips:   @json(__(':count trips')),
         newRider: @json(__('New rider')),
+        seenSecs: @json(__('Last seen :count seconds ago')),
+        seenMins: @json(__('Last seen :count minutes ago — their phone may have stopped reporting')),
         choose:  @json(__('Choose')),
         cheapest: @json(__('cheapest')),
         etaMin:  @json(__(':min min away')),
@@ -286,7 +297,8 @@
         oList:  document.getElementById('offersList'),
         msg:    document.getElementById('msg'),
         map:    document.getElementById('trackMap'),
-        mapNote: document.getElementById('trackNote')
+        mapNote: document.getElementById('trackNote'),
+        mapStale: document.getElementById('trackStale')
     };
 
     /* ------------------------------------------------- following the rider */
@@ -342,36 +354,119 @@
         map.fitBounds(b, 50);
     }
 
-    /** Move the rider's marker, creating it the first time a fix arrives. */
+    /*
+     * The rider's marker.
+     *
+     * Positions arrive every few seconds, so setting them straight onto the
+     * marker makes the rider teleport from one point to the next. Instead
+     * each new fix is treated as a destination and the marker is walked
+     * there over the time the next one is expected to take, which is what
+     * turns a row of dots into something that reads as movement.
+     *
+     * The arrow also turns to face the way the rider is travelling, worked
+     * out from the two points rather than asked for from the phone: a
+     * browser only reports heading while moving fast enough, and on a
+     * motorbike in traffic it mostly does not.
+     */
+    var glide = null, at = null, heading = 0;
+
+    function riderIcon(deg) {
+        return {
+            path: 'M 0,-7 L 5,6 L 0,2.6 L -5,6 Z',   // a small arrowhead
+            scale: 1.25,
+            rotation: deg,
+            fillColor: '#22c55e',
+            fillOpacity: 1,
+            strokeColor: '#ffffff',
+            strokeWeight: 1.6
+        };
+    }
+
+    /** Degrees clockwise from north, from one point to the next. */
+    function bearing(a, b) {
+        var r = Math.PI / 180;
+        var y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+        var x = Math.cos(a.lat * r) * Math.sin(b.lat * r)
+              - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+
+        return (Math.atan2(y, x) / r + 360) % 360;
+    }
+
     function showRiderAt(lat, lng) {
         if (!mapReady) { return; }
 
-        var pos = { lat: Number(lat), lng: Number(lng) };
+        var to = { lat: Number(lat), lng: Number(lng) };
 
-        if (mk.rider) {
-            mk.rider.setPosition(pos);
+        if (!mk.rider) {
+            at = to;
+            mk.rider = new google.maps.Marker({
+                position: to,
+                map: map,
+                zIndex: 999,
+                title: @json(__('Your rider')),
+                icon: riderIcon(0)
+            });
+
+            // Widen to take the rider in the first time they appear, then
+            // leave the view alone: a map that re-centres every few seconds
+            // is one a passenger cannot read or pan.
+            if (!followedOnce) { followedOnce = true; fitAll(); }
             return;
         }
 
-        mk.rider = new google.maps.Marker({
-            position: pos,
-            map: map,
-            zIndex: 999,
-            title: @json(__('Your rider')),
-            icon: {
-                path: google.maps.SymbolPath.CIRCLE,
-                scale: 9,
-                fillColor: '#22c55e',
-                fillOpacity: 1,
-                strokeColor: '#ffffff',
-                strokeWeight: 3
-            }
-        });
+        var from = at || mk.rider.getPosition().toJSON();
 
-        // Widen to take the rider in the first time they appear, then leave
-        // the view alone: a map that re-centres every few seconds is one a
-        // passenger cannot read or pan.
-        if (!followedOnce) { followedOnce = true; fitAll(); }
+        // The same fix again: nothing to walk, and turning the arrow on a
+        // standing still rider would only make it spin.
+        if (Math.abs(from.lat - to.lat) < 1e-7 && Math.abs(from.lng - to.lng) < 1e-7) {
+            return;
+        }
+
+        heading = bearing(from, to);
+
+        if (glide) { cancelAnimationFrame(glide); }
+
+        var started = null;
+        var SPAN = 4500;   // a little under the gap between fixes, so it
+                           // arrives rather than still being on its way
+
+        (function step(now) {
+            if (started === null) { started = now; }
+
+            var t = Math.min(1, (now - started) / SPAN);
+            // Ease out: vehicles slow into a position rather than stopping dead.
+            var e = 1 - Math.pow(1 - t, 3);
+
+            at = {
+                lat: from.lat + (to.lat - from.lat) * e,
+                lng: from.lng + (to.lng - from.lng) * e
+            };
+
+            mk.rider.setPosition(at);
+            mk.rider.setIcon(riderIcon(heading));
+
+            if (t < 1) { glide = requestAnimationFrame(step); }
+            else { glide = null; at = to; }
+        })(performance.now());
+    }
+
+    /**
+     * Say so when the rider's phone stops reporting.
+     *
+     * Without this a dot frozen because the rider locked their screen is
+     * indistinguishable from a rider sitting in traffic, and the passenger
+     * waits on a picture that stopped being true minutes ago.
+     */
+    function freshness(seconds) {
+        if (seconds === null || seconds === undefined || seconds < 45) {
+            els.mapStale.classList.add('hidden');
+            return;
+        }
+
+        els.mapStale.classList.remove('hidden');
+        els.mapStale.textContent = seconds < 120
+            ? T.seenSecs.replace(':count', Math.round(seconds))
+            : T.seenMins.replace(':count', Math.round(seconds / 60));
     }
 
     function post(url, body) {
@@ -498,6 +593,7 @@
             if (TRIP.live && d.rider.lat !== null && d.rider.lng !== null) {
                 initTrack();
                 showRiderAt(d.rider.lat, d.rider.lng);
+                freshness(d.rider.seen_ago);
             }
 
             if (d.rider.rating) {

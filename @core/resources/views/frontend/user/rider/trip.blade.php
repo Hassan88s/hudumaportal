@@ -210,7 +210,7 @@
      * Same shape as the dashboard's: watch the hardware, but tell the
      * server on a fixed interval, from whatever the latest fix is.
      */
-    var watchId = null, pingTimer = null, lastFix = null;
+    var watchId = null, pingTimer = null, lastFix = null, wakeLock = null;
 
     function startReporting() {
         if (!navigator.geolocation || watchId !== null) { return; }
@@ -218,28 +218,62 @@
         watchId = navigator.geolocation.watchPosition(
             function (p) { lastFix = p.coords; },
             function () { /* refused or unavailable; the trip still runs */ },
-            { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 2000 }
         );
 
+        // Every five seconds, matching how often the passenger's screen asks
+        // for it. More often than this spends battery and data to tell them
+        // something their own screen will not show any sooner.
         pingTimer = setInterval(function () {
             if (!lastFix) { return; }
             post(@json(route('rider.ping')), {
                 lat: lastFix.latitude,
                 lng: lastFix.longitude
             }).catch(function () { /* a dropped ping is not worth a message */ });
-        }, 10000);
+        }, 5000);
     }
 
     function stopReporting() {
         if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
         if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+        releaseScreen();
     }
+
+    /*
+     * Hold the screen on for the length of the trip.
+     *
+     * A phone that locks suspends this page, and with it the position the
+     * passenger is watching. A native app would keep reporting in the
+     * background; a web page cannot, so the next best thing is not to let
+     * the screen go out while a trip is running. Only Chrome and Safari
+     * honour this, and a refusal is not worth telling the rider about --
+     * they simply get what they got before.
+     */
+    function holdScreen() {
+        if (!('wakeLock' in navigator) || wakeLock) { return; }
+
+        navigator.wakeLock.request('screen').then(function (lock) {
+            wakeLock = lock;
+            lock.addEventListener('release', function () { wakeLock = null; });
+        }).catch(function () { /* refused, or the battery is too low */ });
+    }
+
+    function releaseScreen() {
+        if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
+    }
+
+    // The lock is dropped whenever the page is hidden, so it is taken again
+    // when the rider comes back to it.
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && watchId !== null) { holdScreen(); }
+    });
 
     // Stop the moment the trip does, so a finished trip is not still
     // broadcasting where the rider went afterwards.
     window.addEventListener('pagehide', stopReporting);
 
     startReporting();
+    holdScreen();
 
     paint();
 })();
