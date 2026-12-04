@@ -319,7 +319,7 @@
     var TRIP = {
         pickup:  { lat: {{ (float) $ride->pickup_lat }},  lng: {{ (float) $ride->pickup_lng }} },
         dropoff: { lat: {{ (float) $ride->dropoff_lat }}, lng: {{ (float) $ride->dropoff_lng }} },
-        live:    {{ in_array((int) $ride->status, [1, 2, 3], true) ? 'true' : 'false' }}
+        live:    {{ in_array((int) $ride->status, \App\Ride::LIVE, true) ? 'true' : 'false' }}
     };
 
     var map = null, mk = {}, mapReady = false, followedOnce = false;
@@ -328,7 +328,6 @@
         if (mapReady || !window.google || !google.maps) { return; }
 
         els.map.classList.remove('hidden');
-        els.mapNote.classList.remove('hidden');
 
         map = new google.maps.Map(els.map, {
             center: TRIP.pickup,
@@ -349,6 +348,17 @@
 
         mapReady = true;
         fitAll();
+    }
+
+    /** Take the map down once the trip is over: there is nobody left to follow. */
+    function hideTrack() {
+        if (!mapReady) { return; }
+
+        els.map.classList.add('hidden');
+        els.mapNote.classList.add('hidden');
+        els.mapStale.classList.add('hidden');
+
+        if (glide) { cancelAnimationFrame(glide); glide = null; }
     }
 
     function fitAll() {
@@ -418,6 +428,8 @@
             // Widen to take the rider in the first time they appear, then
             // leave the view alone: a map that re-centres every few seconds
             // is one a passenger cannot read or pan.
+            els.mapNote.classList.remove('hidden');
+
             if (!followedOnce) { followedOnce = true; fitAll(); }
             return;
         }
@@ -582,6 +594,14 @@
     function paint(d) {
         els.text.textContent = d.label;
 
+        // The status the page was built with goes stale the moment the trip
+        // moves on, so it is taken from the poll rather than trusted. Without
+        // this a passenger who is already watching while riders bid keeps a
+        // dead map long after their rider has been accepted.
+        TRIP.live = !!d.live;
+
+        if (TRIP.live) { initTrack(); } else { hideTrack(); }
+
         els.sub.innerHTML = d.status === 0 ? T.asking
             : (d.status === 4 ? T.done : '&nbsp;');
 
@@ -599,7 +619,6 @@
             // A rider who has not reported a position yet leaves the map with
             // just the two ends on it, rather than a marker at nowhere.
             if (TRIP.live && d.rider.lat !== null && d.rider.lng !== null) {
-                initTrack();
                 showRiderAt(d.rider.lat, d.rider.lng);
                 freshness(d.rider.seen_ago);
             }
@@ -773,9 +792,12 @@
 </script>
 
 @php $mapKey = get_static_option('service_google_map_api_key'); @endphp
-@if ($mapKey && in_array((int) $ride->status, [1, 2, 3], true))
-    {{-- Only on a trip that is actually running: a finished or cancelled
-         trip has nobody to follow, and the script is not worth loading. --}}
+@if ($mapKey && in_array((int) $ride->status, \App\Ride::LIVE, true))
+    {{-- For the whole life of the trip, not only once a rider is on it:
+         the passenger is usually already watching this page when the
+         acceptance lands, and a map that only arrives on the next reload
+         is a map they never see. A finished or cancelled trip has nobody
+         to follow, so there the script is not worth loading. --}}
     <script src="https://maps.googleapis.com/maps/api/js?key={{ $mapKey }}"
             onload="window.__trackReady && window.__trackReady()" async defer></script>
 @endif
