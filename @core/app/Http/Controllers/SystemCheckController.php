@@ -64,22 +64,32 @@ class SystemCheckController extends Controller
     /**
      * Whether the client gets its response before after-response work runs.
      *
-     * This mirrors exactly what Symfony does at the end of sending a response:
-     * with fastcgi_finish_request the socket is closed and the caller is gone
-     * before anything queued afterwards begins, and without it the caller is
-     * still on the line and waits for all of it.
+     * This walks the same cascade Symfony walks at the end of sending a
+     * response, in its order, because which branch is taken is the whole
+     * answer: the first two hand the socket back and the caller is gone
+     * before anything queued afterwards begins, while the last only flushes
+     * buffers and leaves the caller on the line for all of it.
+     *
+     * Worth reporting which branch is taken rather than just the verdict:
+     * read through the assumption that FastCGI is the only way a response
+     * gets released, a LiteSpeed server looks like it blocks when it does
+     * not.
      */
     protected function responseRelease(): array
     {
         $fastcgi   = function_exists('fastcgi_finish_request');
         $litespeed = function_exists('litespeed_finish_request');
 
+        $closes = $fastcgi || $litespeed;
+
         return [
+            'sapi'                     => PHP_SAPI,
             'fastcgi_finish_request'   => $fastcgi,
             'litespeed_finish_request' => $litespeed,
-            // Symfony only ever calls the fastcgi one, so that alone decides it.
-            'closes_before_after_response' => $fastcgi,
-            'verdict' => $fastcgi
+            'symfony_calls'            => $fastcgi ? 'fastcgi_finish_request'
+                : ($litespeed ? 'litespeed_finish_request' : 'closeOutputBuffers (flush only)'),
+            'closes_before_after_response' => $closes,
+            'verdict' => $closes
                 ? 'Responses are released before after-response work, so a rider ping returns without waiting for the broadcast.'
                 : 'Responses are NOT released early, so a rider ping waits for the broadcast on every report.',
         ];
