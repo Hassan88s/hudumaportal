@@ -19,6 +19,13 @@ Route::get('/system-upgrade/{key?}', 'SystemUpgradeController@run')
     ->where('key', '[A-Za-z0-9\-_]{8,128}')
     ->name('system.upgrade');
 
+// Read-only companion to the upgrade URL: what this server actually does,
+// behind the same guard and reporting no secrets.
+Route::get('/system-check/{key?}', 'SystemCheckController@run')
+    ->middleware(['web', 'throttle:10,1'])
+    ->where('key', '[A-Za-z0-9\-_]{8,128}')
+    ->name('system.check');
+
 // Rafiki Rewards — public referral shortlink (/r/<code>)
 // Records the click, sets 30-day attribution cookie, then redirects to /register?ref=<code>
 Route::get('/r/{code}', 'Frontend\ReferralController@land')
