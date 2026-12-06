@@ -24,6 +24,10 @@ Route::group([
     Route::post('/online', 'Frontend\RiderController@toggleOnline')->name('rider.online');
     Route::post('/ping', 'Frontend\RiderController@ping')->name('rider.ping');
 
+    // A rider can check their own phone without needing a trip to be
+    // running, which is the only moment the real thing can be tested.
+    Route::get('/location-check', 'Frontend\RiderController@locationCheck')->name('rider.location.check');
+
     // Trips. The dashboard polls requests; everything else is a single step
     // the service checks against where the trip actually is.
     Route::get('/requests', 'Frontend\RiderController@requests')->name('rider.requests');

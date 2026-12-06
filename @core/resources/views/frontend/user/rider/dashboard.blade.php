@@ -104,6 +104,12 @@
             <span class="dot" id="gpsDot"></span>
             <span id="gpsText">{{ __('Location not started') }}</span>
         </div>
+
+        {{-- Reachable without a trip running, because a rider who finds out
+             mid-trip that their phone is not reporting has a passenger
+             already waiting on them. --}}
+        <a href="{{ route('rider.location.check') }}" class="link"
+           style="display:inline-block;margin-top:10px;font-size:13px">{{ __('Check my location is working') }}</a>
     </div>
 
     {{-- A rider works on free trips first, then on a package. The banner

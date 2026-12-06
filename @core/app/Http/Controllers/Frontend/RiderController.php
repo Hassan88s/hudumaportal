@@ -314,6 +314,25 @@ class RiderController extends Controller
      * ago matters for a trip that is running, and that belongs with the trip,
      * not here.
      */
+    /**
+     * Let a rider prove their own phone reports where they are.
+     *
+     * Position reporting can only be seen working while a trip is running,
+     * which is the worst moment to find out it is not: the passenger is
+     * already waiting and watching a bike that does not move. This does the
+     * same thing a trip does, through the same endpoint, at any time.
+     */
+    public function locationCheck()
+    {
+        $rider = $this->rider();
+
+        if (! $rider || ! $rider->isApproved()) {
+            return redirect()->route('rider.status');
+        }
+
+        return view('frontend.user.rider.location-check');
+    }
+
     public function ping(Request $request)
     {
         $request->validate([
