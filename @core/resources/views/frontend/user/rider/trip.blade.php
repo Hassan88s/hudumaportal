@@ -19,10 +19,31 @@
     .earn .l { color: var(--muted); font-size: 14px; }
 
     .state { text-align: center; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+
+    /* Said plainly, because a rider whose location is off has no other way to
+       find out: their own screen looks exactly the same either way, and the
+       only person who can see something is wrong is the passenger watching a
+       bike that never moves. */
+    .gps-warn {
+        display: none;
+        border: 1px solid rgba(245, 158, 11, .5);
+        background: rgba(245, 158, 11, .1);
+        border-radius: var(--radius);
+        padding: 13px 15px; margin-bottom: 16px;
+        font-size: 13.5px; line-height: 1.5;
+    }
+    .gps-warn.show { display: block; }
+    .gps-warn b { display: block; margin-bottom: 3px; color: var(--warn); font-size: 14px; }
+    .gps-warn i { color: var(--warn); }
 </style>
 @endsection
 
 @section('content')
+
+    <div class="gps-warn" id="gpsWarn">
+        <b><i class="las la-exclamation-triangle"></i> {{ __('The passenger cannot see where you are') }}</b>
+        <span id="gpsWarnWhy"></span>
+    </div>
 
     <div class="card earn">
         <div class="n">{{ $currency }} {{ number_format($earning, 0) }}</div>
@@ -212,12 +233,74 @@
      */
     var watchId = null, pingTimer = null, lastFix = null, wakeLock = null;
 
+    var warn    = document.getElementById('gpsWarn');
+    var warnWhy = document.getElementById('gpsWarnWhy');
+
+    var W = {
+        off:     @json(__('This browser cannot give out your location at all. The passenger will only see where you started.')),
+        refused: @json(__('Location is turned off for this site. Allow it in your browser settings, and keep this screen open while you ride.')),
+        quiet:   @json(__('Your phone has not given a position since you opened this screen. Check that location is switched on.')),
+        lost:    @json(__('Your position is not reaching us. Check your connection, and keep this screen open while you ride.'))
+    };
+
+    /*
+     * Tell the rider when their position is not getting out.
+     *
+     * Every way this fails is silent by design -- a refused permission, a
+     * phone with no fix, a request that does not land -- and none of them
+     * change what the rider sees. The only person who notices is the
+     * passenger, watching a bike sit still on a map while the rider is on
+     * their way to them. So say it on the one screen that can still do
+     * something about it.
+     *
+     * Two separate things can be wrong and they are tracked separately: the
+     * phone not giving a position, and a position not reaching the server. A
+     * phone in a tunnel with a good signal has the first; a phone with a
+     * perfect fix and no data has the second. Treating a fresh fix as proof
+     * that the last one arrived would hide the second case completely, which
+     * is the one a rider in a patchy area actually hits.
+     */
+    var grace    = true;              // a phone takes a moment to find itself
+    var denied   = false;
+    var haveFix  = false;
+    var lastSent = Date.now();        // last position the server accepted
+
+    function sayGps() {
+        if (!warn) { return; }
+
+        var why = null;
+
+        if (!navigator.geolocation)              { why = W.off; }
+        else if (denied)                         { why = W.refused; }
+        else if (!haveFix && !grace)             { why = W.quiet; }
+        else if (Date.now() - lastSent > 45000)  { why = W.lost; }
+
+        if (!why) { warn.classList.remove('show'); return; }
+
+        warnWhy.textContent = why;
+        warn.classList.add('show');
+    }
+
+    // Warning on a phone that simply has not finished looking yet would cry
+    // wolf at the start of every single trip.
+    setTimeout(function () { grace = false; sayGps(); }, 25000);
+
     function startReporting() {
-        if (!navigator.geolocation || watchId !== null) { return; }
+        if (!navigator.geolocation) { sayGps(); return; }
+        if (watchId !== null) { return; }
 
         watchId = navigator.geolocation.watchPosition(
-            function (p) { lastFix = p.coords; },
-            function () { /* refused or unavailable; the trip still runs */ },
+            function (p) {
+                lastFix = p.coords;
+                haveFix = true;
+                denied  = false;
+                sayGps();
+            },
+            function (e) {
+                denied = !!(e && e.code === 1);
+                grace  = false;
+                sayGps();
+            },
             { enableHighAccuracy: true, timeout: 20000, maximumAge: 2000 }
         );
 
@@ -225,11 +308,21 @@
         // for it. More often than this spends battery and data to tell them
         // something their own screen will not show any sooner.
         pingTimer = setInterval(function () {
-            if (!lastFix) { return; }
+            if (!lastFix) { sayGps(); return; }
+
             post(@json(route('rider.ping')), {
                 lat: lastFix.latitude,
                 lng: lastFix.longitude
-            }).catch(function () { /* a dropped ping is not worth a message */ });
+            }).then(function (res) {
+                // A refusal is still a position that did not arrive.
+                if (res && res.ok) { lastSent = Date.now(); }
+                sayGps();
+            }).catch(function () {
+                // One dropped ping on a patchy network is ordinary and not
+                // worth a word; it is a run of them that leaves the passenger
+                // watching a bike that stopped moving a minute ago.
+                sayGps();
+            });
         }, 5000);
     }
 
