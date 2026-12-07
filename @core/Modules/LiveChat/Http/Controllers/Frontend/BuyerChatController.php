@@ -95,13 +95,20 @@ class BuyerChatController extends Controller
             ->groupBy('partner_id')
             ->pluck('id');
 
+        // How many of their messages this person has not opened yet.
+        $unread = LiveChatMessage::selectRaw('from_user, COUNT(*) as total')
+            ->where('to_user', $buyerId)
+            ->whereNull('read_at')
+            ->groupBy('from_user')
+            ->pluck('total', 'from_user');
+
         $latest = LiveChatMessage::whereIn('id', $latestIds)->get()
             ->keyBy(function ($m) use ($buyerId) {
                 return $m->from_user == $buyerId ? $m->to_user : $m->from_user;
             });
 
         return User::whereIn('id', $sellerIds)->get()
-            ->map(function ($user) use ($latest, $buyerId) {
+            ->map(function ($user) use ($latest, $unread, $buyerId) {
                 $message = $latest->get($user->id);
 
                 return (object) [
@@ -109,11 +116,28 @@ class BuyerChatController extends Controller
                     'last'      => $message,
                     'mine'      => $message ? (int) $message->from_user === (int) $buyerId : false,
                     'sort_key'  => $message ? ($message->created_at ? $message->created_at->getTimestamp() : $message->id) : 0,
+                    'unread'    => (int) $unread->get($user->id, 0),
                     'is_online' => Cache::has('user-is-online-' . $user->id),
                 ];
             })
             ->sortByDesc('sort_key')
             ->values();
+    }
+
+    /**
+     * Stamp everything this person has just read, so the badge on their
+     * conversation list clears the moment they open the thread.
+     */
+    protected function markThreadRead($partnerId)
+    {
+        if (! $partnerId || ! Auth::guard('web')->check()) {
+            return;
+        }
+
+        LiveChatMessage::where('to_user', Auth::guard('web')->user()->id)
+            ->where('from_user', $partnerId)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
     }
 
     public function getLoadLatestMessages(Request $request)
@@ -127,6 +151,8 @@ class BuyerChatController extends Controller
         })->orWhere(function ($query) use ($request) {
             $query->where('from_user', $request->user_id)->where('to_user', Auth::user()->id);
         })->orderBy('created_at', 'DESC')->limit(10)->get();
+        $this->markThreadRead($request->user_id);
+
         $return = [];
         foreach ($messages->reverse() as $message) {
             $return[] = view('livechat::frontend.seller.message-line')->with('message', $message)->render();

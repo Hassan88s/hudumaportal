@@ -151,15 +151,38 @@
     white-space: nowrap;
     flex: 0 0 auto;
 }
+.hp-chat__person-bottom {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+}
 .hp-chat__preview {
-    display: block;
+    flex: 1 1 auto;
     font-size: 13px;
     color: var(--hp-mute);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-top: 2px;
 }
+
+/* waiting to be read */
+.hp-chat__badge {
+    flex: 0 0 auto;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--hp-brand);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
+.hp-chat__person.is-unread .hp-chat__person-name { font-weight: 700; }
+.hp-chat__person.is-unread .hp-chat__preview { color: var(--hp-ink); font-weight: 500; }
+.hp-chat__person.is-unread .hp-chat__person-time { color: var(--hp-brand); font-weight: 600; }
 
 .hp-chat__blank {
     padding: 30px 24px;
@@ -534,7 +557,7 @@
                                     $preview = __('You:') . ' ' . $preview;
                                 }
                             @endphp
-                            <li class="hp-chat__person chat_item"
+                            <li class="hp-chat__person chat_item {{ $contact->unread > 0 ? 'is-unread' : '' }}"
                                 data-search="{{ \Illuminate\Support\Str::lower($display . ' ' . $person->name) }}">
                                 <a href="javascript:void(0)" class="chat-toggle hp-chat__person-link"
                                    data-id="{{ $person->id }}"
@@ -553,7 +576,12 @@
                                                 {{ $last ? $last->created_at->diffForHumans(null, true) : '' }}
                                             </time>
                                         </span>
-                                        <span class="hp-chat__preview">{{ $preview }}</span>
+                                        <span class="hp-chat__person-bottom">
+                                            <span class="hp-chat__preview">{{ $preview }}</span>
+                                            @if($contact->unread > 0)
+                                                <span class="hp-chat__badge">{{ $contact->unread > 99 ? '99+' : $contact->unread }}</span>
+                                            @endif
+                                        </span>
                                     </span>
                                 </a>
                             </li>
@@ -659,7 +687,14 @@
         var $link = $(this);
 
         $('.hp-chat__person').removeClass('is-active');
-        $link.closest('.hp-chat__person').addClass('is-active');
+
+        // the server marks these read as it loads them; clear the badge now
+        // so the list does not keep claiming they are waiting
+        $link.closest('.hp-chat__person')
+             .addClass('is-active')
+             .removeClass('is-unread')
+             .find('.hp-chat__badge').remove();
+
         $shell.addClass('is-thread-open');
 
         setTimeout(function () {
