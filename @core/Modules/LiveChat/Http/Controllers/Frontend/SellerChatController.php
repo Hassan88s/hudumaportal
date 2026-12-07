@@ -74,7 +74,7 @@ class SellerChatController extends Controller
                     'user'       => $user,
                     'last'       => $message,
                     'mine'       => $message ? (int) $message->from_user === (int) $sellerId : false,
-                    'sort_key'   => $message ? $message->id : 0,
+                    'sort_key'  => $message ? ($message->created_at ? $message->created_at->getTimestamp() : $message->id) : 0,
                     'is_online'  => Cache::has('user-is-online-' . $user->id),
                 ];
             })

@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\LiveChat\Entities\LiveChatMessage;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Cache;
 use App\Mail\BasicMail;
 use Illuminate\Support\Facades\Mail;
 class BuyerChatController extends Controller
@@ -59,7 +60,60 @@ class BuyerChatController extends Controller
         //     ->get();
 
         $prefix = 'buyer';
-        return view('livechat::frontend.buyer.livechat',compact('users','prefix'));
+        $contacts = $this->conversationList(Auth::guard('web')->user()->id);
+
+        return view('livechat::frontend.buyer.livechat', compact('users', 'prefix', 'contacts'));
+    }
+
+    /**
+     * One row per seller the buyer has talked to, newest conversation first,
+     * each carrying the last thing that was said so the list reads like an
+     * inbox instead of a bare list of names.
+     */
+    protected function conversationList($buyerId)
+    {
+        $sellerIds = LiveChatMessage::where('buyer_id', $buyerId)
+            ->whereNotNull('seller_id')
+            ->distinct()
+            ->pluck('seller_id')
+            ->filter()
+            ->values();
+
+        if ($sellerIds->isEmpty()) {
+            return collect();
+        }
+
+        // Newest message id for each of those threads, in one pass.
+        $latestIds = LiveChatMessage::selectRaw('MAX(id) as id')
+            ->selectRaw('IF(from_user = ?, to_user, from_user) as partner_id', [$buyerId])
+            ->where(function ($q) use ($buyerId, $sellerIds) {
+                $q->where('from_user', $buyerId)->whereIn('to_user', $sellerIds);
+            })
+            ->orWhere(function ($q) use ($buyerId, $sellerIds) {
+                $q->whereIn('from_user', $sellerIds)->where('to_user', $buyerId);
+            })
+            ->groupBy('partner_id')
+            ->pluck('id');
+
+        $latest = LiveChatMessage::whereIn('id', $latestIds)->get()
+            ->keyBy(function ($m) use ($buyerId) {
+                return $m->from_user == $buyerId ? $m->to_user : $m->from_user;
+            });
+
+        return User::whereIn('id', $sellerIds)->get()
+            ->map(function ($user) use ($latest, $buyerId) {
+                $message = $latest->get($user->id);
+
+                return (object) [
+                    'user'      => $user,
+                    'last'      => $message,
+                    'mine'      => $message ? (int) $message->from_user === (int) $buyerId : false,
+                    'sort_key'  => $message ? ($message->created_at ? $message->created_at->getTimestamp() : $message->id) : 0,
+                    'is_online' => Cache::has('user-is-online-' . $user->id),
+                ];
+            })
+            ->sortByDesc('sort_key')
+            ->values();
     }
 
     public function getLoadLatestMessages(Request $request)
