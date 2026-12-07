@@ -168,10 +168,10 @@
                             <label for="Active" class="paymentGateway_add__item__img">{{ __('Active') }} <strong class="numbers">{{ $active_orders->count() }}</strong></label>
                         </div>
                         <div class="paymentGateway_add__item_seller_order custom_radio__single_seller_order radius-10">
-                            <label for="Delivered" class="paymentGateway_add__item__img">{{ __('Delivered') }} <strong class="numbers">{{ $complete_orders->count() }}</strong></label>
+                            <label for="Delivered" class="paymentGateway_add__item__img">{{ __('Delivered') }} <strong class="numbers">{{ $deliver_orders->count() }}</strong></label>
                         </div>
                         <div class="paymentGateway_add__item_seller_order custom_radio__single_seller_order radius-10">
-                            <label for="Completed" class="paymentGateway_add__item__img">{{ __('Completed') }} <strong class="numbers">{{ $deliver_orders->count() }}</strong></label>
+                            <label for="Completed" class="paymentGateway_add__item__img">{{ __('Completed') }} <strong class="numbers">{{ $complete_orders->count() }}</strong></label>
                         </div>
                         <div class="paymentGateway_add__item_seller_order custom_radio__single_seller_order radius-10">
                             <label for="Cancelled" class="paymentGateway_add__item__img">{{ __('Cancelled') }} <strong class="numbers">{{ $cancel_orders->count() }}</strong></label>
