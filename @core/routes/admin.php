@@ -8,6 +8,9 @@ Route::middleware(['setlang'])->group(function(){
 ----------------------------------------------------------------------------------------------------------------------------*/
     Route::get('/', 'AdminDashboardController@adminIndex')->name('admin.home');
     Route::get('/dark-mode-toggle', 'AdminDashboardController@dark_mode_toggle')->name('admin.dark.mode.toggle');
+
+    // Where the money on the dashboard actually comes from.
+    Route::get('/revenue', 'RevenueReportController@index')->name('admin.revenue.report');
   
     Route::get('/media-upload/page','MediaUploadController@all_upload_media_images_for_page')->name('admin.upload.media.images.page');
     Route::post('/media-upload/delete','MediaUploadController@delete_upload_media_file')->name('admin.upload.media.file.delete');

@@ -508,6 +508,9 @@ return [
         'admin.seller.subscription.bulk.action'      => 'seller-subscription-list',
         'admin.seller.subscription.email'            => 'seller-subscription-list',
 
+        // The revenue breakdown behind the dashboard's Total Earning tile.
+        'admin.revenue.report'                       => 'dashboard-finance',
+
     ],
 
     /*

@@ -22,6 +22,17 @@
                         </a>
                     </li>
 
+                    {{-- The detail behind the dashboard's Total Earning tile, so it
+                         sits next to it rather than buried under a settings menu. --}}
+                    @can('dashboard-finance')
+                        <li class="{{ active_menu('admin-home/revenue') }}">
+                            <a href="{{ route('admin.revenue.report') }}" aria-expanded="true">
+                                <i class="ti-stats-up"></i>
+                                <span>{{ __('Revenue') }}</span>
+                            </a>
+                        </li>
+                    @endcan
+
                     @can('public-chat')
                         @if(moduleExists("LiveChat"))
                             <li class="{{ active_menu('admin-home/chat-users/seller') }}
