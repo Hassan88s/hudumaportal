@@ -11,6 +11,7 @@ Route::middleware(['setlang'])->group(function(){
 
     // Where the money on the dashboard actually comes from.
     Route::get('/revenue', 'RevenueReportController@index')->name('admin.revenue.report');
+    Route::get('/revenue/sellers', 'RevenueReportController@sellers')->name('admin.revenue.sellers');
   
     Route::get('/media-upload/page','MediaUploadController@all_upload_media_images_for_page')->name('admin.upload.media.images.page');
     Route::post('/media-upload/delete','MediaUploadController@delete_upload_media_file')->name('admin.upload.media.file.delete');

@@ -1,43 +1,26 @@
 @extends('backend.admin-master')
 @section('site-title')
-    {{ __('Revenue Breakdown') }}
+    {{ __('Revenue by Source') }}
 @endsection
 
 @section('style')
-    <style>
-        .hp-rev__filter .form-group { margin-bottom: 12px; }
-        .hp-rev__presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-        .hp-rev__preset {
-            padding: 6px 14px;
-            border: 1px solid rgba(255, 255, 255, .18);
-            border-radius: 20px;
-            font-size: 13px;
-            white-space: nowrap;
-        }
-        .hp-rev__preset.is-active {
-            background: var(--main-color-one, #FF6B2C);
-            border-color: var(--main-color-one, #FF6B2C);
-            color: #fff;
-        }
-        .hp-rev__total { font-size: 30px; font-weight: 700; line-height: 1.2; }
-        .hp-rev__total-label { font-size: 13px; opacity: .7; }
-        /* The source cards read as a league table, so give the leader a tint
-           rather than making every card look equally important. */
-        .hp-rev__card { height: 100%; border-left: 3px solid rgba(255, 255, 255, .12); }
-        .hp-rev__card.is-top { border-left-color: var(--main-color-one, #FF6B2C); }
-        .hp-rev__card-amount { font-size: 20px; font-weight: 600; }
-        .hp-rev__card-label { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
-        .hp-rev__card-note { font-size: 12px; opacity: .65; }
-        .hp-rev__bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); margin-top: 10px; overflow: hidden; }
-        .hp-rev__bar span { display: block; height: 100%; background: var(--main-color-one, #FF6B2C); }
-        .hp-rev__muted { opacity: .55; }
-        .hp-rev__gap { font-size: 13px; }
-        .hp-rev__chart { position: relative; height: 340px; }
-    </style>
+    @include('backend.pages.revenue.partials.styles')
 @endsection
 
+@php
+    // One palette drives the donut, the swatches beside each source and the
+    // bands of the trend chart, so a colour means the same thing everywhere
+    // on the page.
+    $palette = ['#FF6B2C', '#4C8DFF', '#3FD0C9', '#FFC24B', '#A78BFA', '#FF6B9A', '#8BC34A'];
+    $colourFor = [];
+    foreach ($series as $i => $s) {
+        $colourFor[$s['label']] = $palette[$i % count($palette)];
+    }
+    $delta = ($previous !== null && $previous > 0) ? (($total - $previous) / $previous) * 100 : null;
+@endphp
+
 @section('content')
-    <div class="col-lg-12 col-ml-12 padding-bottom-30">
+    <div class="col-lg-12 col-ml-12 padding-bottom-30 hp-rep">
         <div class="row">
             <div class="col-lg-12">
                 <div class="margin-top-40"></div>
@@ -45,152 +28,142 @@
                 <x-msg.error/>
             </div>
 
-            {{-- Period picker --}}
             <div class="col-lg-12 mt-4">
                 <div class="card">
                     <div class="card-body">
-                        <h4 class="header-title">{{ __('Revenue Breakdown') }}</h4>
-                        <p class="hp-rev__card-note mb-3">
-                            {{ __('Every way the platform earns money, over the period you choose.') }}
-                        </p>
-
-                        <div class="hp-rev__presets">
-                            @foreach ([
-                                'all'        => __('All time'),
-                                'this_month' => __('This month'),
-                                'last_month' => __('Last month'),
-                                'this_year'  => __('This year'),
-                                'last_year'  => __('Last year'),
-                            ] as $key => $label)
-                                <a class="hp-rev__preset {{ $preset === $key ? 'is-active' : '' }}"
-                                   href="{{ route('admin.revenue.report', ['preset' => $key]) }}">{{ $label }}</a>
-                            @endforeach
-                        </div>
-
-                        <form action="{{ route('admin.revenue.report') }}" method="get" class="hp-rev__filter">
-                            <div class="row align-items-end">
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label for="from">{{ __('From') }}</label>
-                                        <input type="date" id="from" name="from" class="form-control"
-                                               value="{{ $preset === 'custom' && $from ? $from->format('Y-m-d') : '' }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label for="to">{{ __('To') }}</label>
-                                        <input type="date" id="to" name="to" class="form-control"
-                                               value="{{ $preset === 'custom' && $to ? $to->format('Y-m-d') : '' }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <button type="submit" class="btn btn-primary">{{ __('Apply') }}</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </form>
+                        @include('backend.pages.revenue.partials.toolbar', [
+                            'route'    => 'admin.revenue.report',
+                            'subtitle' => __('Every way the platform earns money, over the period you choose.'),
+                        ])
                     </div>
                 </div>
             </div>
 
-            {{-- Headline --}}
+            {{-- Headline figures --}}
             <div class="col-lg-12 mt-4">
                 <div class="card">
                     <div class="card-body">
-                        <div class="hp-rev__total-label">
-                            {{ __('Total revenue') }}
-                            @if($from && $to)
-                                — {{ $from->format('d M Y') }} {{ __('to') }} {{ $to->format('d M Y') }}
-                            @elseif($from)
-                                — {{ __('from') }} {{ $from->format('d M Y') }}
-                            @elseif($to)
-                                — {{ __('up to') }} {{ $to->format('d M Y') }}
-                            @else
-                                — {{ __('all time') }}
-                            @endif
-                        </div>
-                        <div class="hp-rev__total">{{ float_amount_with_currency_symbol($total) }}</div>
+                        <div class="hp-rep__stats">
+                            <div class="hp-rep__stat">
+                                <div class="hp-rep__stat-label">{{ __('Total revenue') }}</div>
+                                <div class="hp-rep__stat-value is-lead hp-rep__num">
+                                    {{ float_amount_with_currency_symbol($total) }}
+                                </div>
+                                @if($delta !== null)
+                                    <div class="hp-rep__stat-foot">
+                                        <span class="hp-rep__delta {{ $delta >= 0 ? 'is-up' : 'is-down' }}">
+                                            {{ $delta >= 0 ? '▲' : '▼' }} {{ number_format(abs($delta), 1) }}%
+                                        </span>
+                                        {{ __('vs the period before') }}
+                                    </div>
+                                @else
+                                    <div class="hp-rep__stat-foot">{{ __('Across all sources') }}</div>
+                                @endif
+                            </div>
 
-                        {{-- The dashboard tile only counts order commission. Say by how
-                             much that understates the business rather than leaving the
-                             two numbers to disagree in silence. --}}
+                            <div class="hp-rep__stat">
+                                <div class="hp-rep__stat-label">{{ __('Largest source') }}</div>
+                                <div class="hp-rep__stat-value">
+                                    {{ $sources[0]['amount'] > 0 ? $sources[0]['label'] : '—' }}
+                                </div>
+                                <div class="hp-rep__stat-foot hp-rep__num">
+                                    @if($sources[0]['amount'] > 0)
+                                        {{ $sources[0]['share'] }}% {{ __('of everything earned') }}
+                                    @else
+                                        {{ __('Nothing earned in this period') }}
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="hp-rep__stat">
+                                <div class="hp-rep__stat-label">{{ __('Active sources') }}</div>
+                                <div class="hp-rep__stat-value hp-rep__num">
+                                    {{ $earning_count }} <span class="hp-rep__stat-foot">/ {{ count($sources) }}</span>
+                                </div>
+                                <div class="hp-rep__stat-foot">{{ __('Streams that earned anything') }}</div>
+                            </div>
+
+                            <div class="hp-rep__stat">
+                                <div class="hp-rep__stat-label">{{ __('Previous period') }}</div>
+                                <div class="hp-rep__stat-value hp-rep__num">
+                                    {{ $previous !== null ? float_amount_with_currency_symbol($previous) : '—' }}
+                                </div>
+                                <div class="hp-rep__stat-foot">
+                                    {{ $previous !== null ? __('Same length, immediately before') : __('Pick a period to compare') }}
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- The dashboard tile and this page read the same service now.
+                             While the gap is still worth naming on an all-time view,
+                             because the old tile is what people remember. --}}
                         @if(! $from && ! $to && $total > $order_total)
-                            <p class="hp-rev__gap mt-3 mb-0">
-                                {{ __('The dashboard shows') }}
-                                <strong>{{ float_amount_with_currency_symbol($order_total) }}</strong>
-                                {{ __('as Total Earning — that figure counts order commission only, and leaves out') }}
-                                <strong>{{ float_amount_with_currency_symbol($total - $order_total) }}</strong>
-                                {{ __('earned elsewhere.') }}
-                            </p>
+                            <div class="hp-rep__note">
+                                <i class="las la-info-circle"></i>
+                                <div>
+                                    {{ __('Order commission alone comes to') }}
+                                    <strong class="hp-rep__num">{{ float_amount_with_currency_symbol($order_total) }}</strong>.
+                                    {{ __('The other') }}
+                                    <strong class="hp-rep__num">{{ float_amount_with_currency_symbol($total - $order_total) }}</strong>
+                                    {{ __('is earned through the sources below — subscriptions, promotions and rides.') }}
+                                </div>
+                            </div>
                         @endif
                     </div>
                 </div>
             </div>
 
-            {{-- Source cards --}}
-            @foreach($sources as $i => $source)
-                <div class="col-lg-4 col-md-6 mt-4">
-                    <div class="card hp-rev__card {{ $i === 0 && $source['amount'] > 0 ? 'is-top' : '' }}">
-                        <div class="card-body">
-                            <div class="hp-rev__card-label">{{ $source['label'] }}</div>
-                            <div class="hp-rev__card-note">{{ $source['note'] }}</div>
-                            <div class="hp-rev__card-amount mt-2 {{ $source['amount'] > 0 ? '' : 'hp-rev__muted' }}">
-                                {{ float_amount_with_currency_symbol($source['amount']) }}
+            {{-- Composition: the same numbers as a shape and as a ranking --}}
+            <div class="col-xl-5 col-lg-12 mt-4">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h4 class="header-title">{{ __('Composition') }}</h4>
+                        @if($total > 0)
+                            <div class="hp-rep__donut mt-3">
+                                <canvas id="revenue-donut"></canvas>
                             </div>
-                            <div class="hp-rev__card-note">
-                                {{ $source['share'] }}% {{ __('of total') }} ·
-                                {{ $source['entries'] }} {{ __('entries') }}
+                        @else
+                            <div class="hp-rep__empty">
+                                <i class="las la-chart-pie"></i>
+                                <p class="mb-0">{{ __('Nothing was earned in this period.') }}</p>
                             </div>
-                            <div class="hp-rev__bar"><span style="width: {{ min(100, $source['share']) }}%"></span></div>
-                            @if($source['route'])
-                                <a class="hp-rev__card-note d-inline-block mt-2" href="{{ $source['route'] }}">
-                                    {{ __('View records') }} &rarr;
-                                </a>
-                            @endif
-                        </div>
+                        @endif
                     </div>
                 </div>
-            @endforeach
+            </div>
 
-            {{-- Table --}}
-            <div class="col-lg-12 mt-4">
-                <div class="card">
+            <div class="col-xl-7 col-lg-12 mt-4">
+                <div class="card h-100">
                     <div class="card-body">
-                        <h4 class="header-title">{{ __('Side by side') }}</h4>
-                        <div class="table-wrap table-responsive">
-                            <table class="table table-bordered">
-                                <thead>
-                                    <tr>
-                                        <th>{{ __('Source') }}</th>
-                                        <th class="text-right">{{ __('Entries') }}</th>
-                                        <th class="text-right">{{ __('Amount') }}</th>
-                                        <th class="text-right">{{ __('Share') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($sources as $source)
-                                        <tr class="{{ $source['amount'] > 0 ? '' : 'hp-rev__muted' }}">
-                                            <td>
-                                                {{ $source['label'] }}
-                                                <div class="hp-rev__card-note">{{ $source['note'] }}</div>
-                                            </td>
-                                            <td class="text-right">{{ $source['entries'] }}</td>
-                                            <td class="text-right">{{ float_amount_with_currency_symbol($source['amount']) }}</td>
-                                            <td class="text-right">{{ $source['share'] }}%</td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <th>{{ __('Total') }}</th>
-                                        <th class="text-right"></th>
-                                        <th class="text-right">{{ float_amount_with_currency_symbol($total) }}</th>
-                                        <th class="text-right">100%</th>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
+                        <h4 class="header-title">{{ __('Sources, largest first') }}</h4>
+                        <ul class="hp-rep__rank mt-2">
+                            @foreach($sources as $source)
+                                <li class="{{ $source['amount'] > 0 ? '' : 'is-idle' }}">
+                                    <div class="hp-rep__rank-top">
+                                        <span class="hp-rep__rank-name">
+                                            <span class="hp-rep__swatch"
+                                                  style="background: {{ $colourFor[$source['label']] ?? '#555' }}"></span>
+                                            {{ $source['label'] }}
+                                        </span>
+                                        <span class="hp-rep__rank-value hp-rep__num">
+                                            {{ float_amount_with_currency_symbol($source['amount']) }}
+                                        </span>
+                                    </div>
+                                    <div class="hp-rep__rank-note">
+                                        {{ $source['share'] }}% ·
+                                        {{ $source['entries'] }} {{ trans_choice('entry|entries', $source['entries']) }}
+                                        @if($source['route'])
+                                            · <a href="{{ $source['route'] }}">{{ __('view records') }}</a>
+                                        @endif
+                                        <span class="d-block">{{ $source['note'] }}</span>
+                                    </div>
+                                    <div class="hp-rep__track">
+                                        <span style="width: {{ min(100, $source['share']) }}%;
+                                                     background: {{ $colourFor[$source['label']] ?? '#555' }}"></span>
+                                    </div>
+                                </li>
+                            @endforeach
+                        </ul>
                     </div>
                 </div>
             </div>
@@ -200,9 +173,58 @@
             <div class="col-lg-12 mt-4">
                 <div class="card">
                     <div class="card-body">
-                        <h4 class="header-title">{{ __('Last 12 months by source') }}</h4>
-                        <div class="hp-rev__chart">
-                            <canvas id="revenue-chart"></canvas>
+                        <h4 class="header-title">{{ __('Last 12 months') }}</h4>
+                        <p class="hp-rep__sub mb-0">
+                            {{ __('Each bar is one month of revenue; the bands are where it came from.') }}
+                        </p>
+                        <div class="hp-rep__trend mt-3">
+                            <canvas id="revenue-trend"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Detail --}}
+            <div class="col-lg-12 mt-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h4 class="header-title">{{ __('Detail') }}</h4>
+                        <div class="table-responsive mt-3">
+                            <table class="table hp-rep__table">
+                                <thead>
+                                    <tr>
+                                        <th>{{ __('Source') }}</th>
+                                        <th class="is-num">{{ __('Entries') }}</th>
+                                        <th class="is-num">{{ __('Amount') }}</th>
+                                        <th class="is-num">{{ __('Share') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($sources as $source)
+                                        <tr class="{{ $source['amount'] > 0 ? '' : 'is-idle' }}">
+                                            <td>
+                                                <span class="hp-rep__rank-name">
+                                                    <span class="hp-rep__swatch"
+                                                          style="background: {{ $colourFor[$source['label']] ?? '#555' }}"></span>
+                                                    {{ $source['label'] }}
+                                                </span>
+                                                <div class="hp-rep__person-sub">{{ $source['note'] }}</div>
+                                            </td>
+                                            <td class="is-num">{{ number_format($source['entries']) }}</td>
+                                            <td class="is-num">{{ float_amount_with_currency_symbol($source['amount']) }}</td>
+                                            <td class="is-num">{{ $source['share'] }}%</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th>{{ __('Total') }}</th>
+                                        <th class="is-num">{{ number_format(array_sum(array_column($sources, 'entries'))) }}</th>
+                                        <th class="is-num">{{ float_amount_with_currency_symbol($total) }}</th>
+                                        <th class="is-num">{{ $total > 0 ? '100%' : '—' }}</th>
+                                    </tr>
+                                </tfoot>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -215,43 +237,110 @@
     <script src="{{ asset('assets/backend/js/chart.js') }}"></script>
     <script>
         (function () {
-            var canvas = document.getElementById('revenue-chart');
-            if (!canvas || typeof Chart === 'undefined') { return; }
+            if (typeof Chart === 'undefined') { return; }
 
-            /* This card is dark like the dashboard's, so Chart.js's black
-               default text would be unreadable on it. */
+            /* These cards are dark, so Chart.js's black default text would be
+               unreadable on them. */
             Chart.defaults.color = '#c7ccd8';
-            Chart.defaults.borderColor = 'rgba(255, 255, 255, .12)';
+            Chart.defaults.borderColor = 'rgba(255, 255, 255, .08)';
+            Chart.defaults.font.family = 'inherit';
 
-            var palette = ['#FF6B2C', '#36A2EB', '#4BC0C0', '#FFCD56', '#9966FF', '#FF6384', '#8BC34A'];
-            var series = @json($series);
+            var series  = @json($series);
+            var colours = @json(array_values($colourFor));
+            var currency = @json(site_currency_symbol());
 
-            new Chart(canvas, {
-                type: 'bar',
-                data: {
-                    labels: @json($months),
-                    datasets: series.map(function (s, i) {
-                        return {
-                            label: s.label,
-                            data: s.data,
-                            backgroundColor: palette[i % palette.length]
-                        };
-                    })
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    /* Stacked, so each bar's height is that month's total
-                       revenue and each band is where it came from. */
-                    scales: {
-                        x: { stacked: true },
-                        y: { stacked: true, beginAtZero: true }
+            function money(value) {
+                return currency + ' ' + Number(value).toLocaleString(undefined, {
+                    minimumFractionDigits: 0, maximumFractionDigits: 2
+                });
+            }
+
+            /* ---- composition ---- */
+            var donut = document.getElementById('revenue-donut');
+            if (donut) {
+                var sources = @json(array_values(array_filter($sources, fn ($s) => $s['amount'] > 0)));
+                new Chart(donut, {
+                    type: 'doughnut',
+                    data: {
+                        labels: sources.map(function (s) { return s.label; }),
+                        datasets: [{
+                            data: sources.map(function (s) { return s.amount; }),
+                            backgroundColor: sources.map(function (s) {
+                                return (@json($colourFor))[s.label] || '#555';
+                            }),
+                            borderWidth: 0,
+                            /* A ring rather than a pie: the hole keeps the eye on
+                               the proportions instead of the centre point. */
+                            cutout: '62%'
+                        }]
                     },
-                    plugins: {
-                        legend: { position: 'bottom' }
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, padding: 14 } },
+                            tooltip: {
+                                callbacks: {
+                                    label: function (ctx) { return ctx.label + ': ' + money(ctx.parsed); }
+                                }
+                            }
+                        }
                     }
-                }
-            });
+                });
+            }
+
+            /* ---- trend ---- */
+            var trend = document.getElementById('revenue-trend');
+            if (trend) {
+                new Chart(trend, {
+                    type: 'bar',
+                    data: {
+                        labels: @json($months),
+                        datasets: series.map(function (s, i) {
+                            return {
+                                label: s.label,
+                                data: s.data,
+                                backgroundColor: colours[i % colours.length],
+                                borderRadius: 2,
+                                borderSkipped: false
+                            };
+                        })
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        /* Stacked, so each bar's height is that month's total
+                           revenue and each band is where it came from. */
+                        scales: {
+                            x: { stacked: true, grid: { display: false } },
+                            y: {
+                                stacked: true,
+                                beginAtZero: true,
+                                border: { display: false },
+                                ticks: {
+                                    callback: function (value) {
+                                        return value >= 1000000 ? (value / 1000000) + 'M'
+                                             : value >= 1000 ? (value / 1000) + 'k'
+                                             : value;
+                                    }
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, padding: 14 } },
+                            tooltip: {
+                                callbacks: {
+                                    label: function (ctx) { return ctx.dataset.label + ': ' + money(ctx.parsed.y); }
+                                },
+                                /* Months where nothing was earned would otherwise
+                                   list seven zero rows. */
+                                filter: function (ctx) { return ctx.parsed.y > 0; }
+                            }
+                        }
+                    }
+                });
+            }
         })();
     </script>
 @endsection

@@ -510,6 +510,7 @@ return [
 
         // The revenue breakdown behind the dashboard's Total Earning tile.
         'admin.revenue.report'                       => 'dashboard-finance',
+        'admin.revenue.sellers'                      => 'dashboard-finance',
 
     ],
 

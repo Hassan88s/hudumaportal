@@ -2,23 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesReportRange;
 use App\Services\RevenueService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Where the platform's money actually comes from.
+ * Where the platform's money comes from, and who brought it in.
  *
- * The dashboard carries a single earning tile; this is the detail behind
- * it — every stream named, totalled over a chosen period, and stacked
- * month by month. Both read the same RevenueService, so the headline
- * figure and this page always agree.
+ * The dashboard carries a single earning tile; these two pages are the
+ * detail behind it — one by revenue stream, one by seller. Both read the
+ * same RevenueService as the tile, so the headline figure and the detail
+ * always agree.
  */
 class RevenueReportController extends Controller
 {
-    /** Presets offered beside the custom date boxes. */
-    protected const PRESETS = ['this_month', 'last_month', 'this_year', 'last_year', 'all'];
+    use ResolvesReportRange;
+
+    /** Columns the seller report can be ordered by. */
+    protected const SELLER_SORTS = ['commission', 'gross', 'earned', 'orders', 'owing', 'subscriptions'];
 
     protected RevenueService $revenue;
 
@@ -27,15 +31,10 @@ class RevenueReportController extends Controller
         $this->revenue = $revenue;
     }
 
+    /** Revenue by stream. */
     public function index(Request $request)
     {
-        $admin = Auth::guard('admin')->user();
-
-        // Same gate as the money on the dashboard: this is the detail
-        // behind that tile, so it cannot be looser.
-        if (! $admin || ! ($admin->hasRole('Super Admin') || $admin->can('dashboard-finance'))) {
-            abort(403);
-        }
+        $this->authorizeFinance();
 
         [$preset, $from, $to] = $this->resolveRange($request);
 
@@ -46,12 +45,12 @@ class RevenueReportController extends Controller
             $sources[$key]['share'] = $total > 0 ? round($source['amount'] / $total * 100, 1) : 0;
         }
 
-        // Biggest earner first; a stream with nothing in it still gets a
-        // row, so the admin can see it exists and is simply not earning.
+        // Biggest earner first; a stream with nothing in it still gets a row,
+        // so the admin can see it exists and is simply not earning.
         usort($sources, fn ($a, $b) => $b['amount'] <=> $a['amount']);
 
-        // Fixed to the last twelve months whatever the filter above says,
-        // so the shape of the business is always comparable.
+        // Fixed to the last twelve months whatever the filter says, so the
+        // shape of the business is always comparable.
         $chartStart = Carbon::now()->startOfMonth()->subMonths(11);
         $chartEnd   = Carbon::now()->endOfMonth();
 
@@ -61,55 +60,100 @@ class RevenueReportController extends Controller
         }
 
         return view('backend.pages.revenue.index', [
-            'sources'     => $sources,
-            'total'       => $total,
+            'tab'           => 'breakdown',
+            'sources'       => $sources,
+            'total'         => $total,
+            'previous'      => $this->previousTotal($from, $to),
+            'earning_count' => count(array_filter($sources, fn ($s) => $s['amount'] > 0)),
+            'preset'        => $preset,
+            'from'          => $from,
+            'to'            => $to,
+            'range_query'   => $this->rangeQuery($preset, $from, $to),
+            'months'        => $months,
+            'series'        => $this->revenue->monthly($chartStart, $chartEnd, true),
+            'order_total'   => $this->revenue->orderCommissionOnly(),
+        ]);
+    }
+
+    /** Revenue by seller. */
+    public function sellers(Request $request)
+    {
+        $this->authorizeFinance();
+
+        [$preset, $from, $to] = $this->resolveRange($request);
+
+        $rows = $this->revenue->sellerEarnings($from, $to);
+
+        if ($search = trim((string) $request->input('search'))) {
+            $needle = mb_strtolower($search);
+            $rows = $rows->filter(function ($row) use ($needle) {
+                return str_contains(mb_strtolower($row->name . ' ' . $row->username . ' ' . $row->email), $needle);
+            })->values();
+        }
+
+        $sort = in_array($request->input('sort'), self::SELLER_SORTS, true)
+            ? $request->input('sort')
+            : 'commission';
+
+        $rows = $rows->sortByDesc($sort)->values();
+
+        // Totals cover everyone the filter matched, not only this page —
+        // a footer that changed as you paged would be worse than none.
+        $totals = [
+            'sellers'       => $rows->count(),
+            'orders'        => $rows->sum('orders'),
+            'gross'         => $rows->sum('gross'),
+            'commission'    => $rows->sum('commission'),
+            'earned'        => $rows->sum('earned'),
+            'paid'          => $rows->sum('paid'),
+            'pending'       => $rows->sum('pending'),
+            'owing'         => $rows->sum('owing'),
+            'subscriptions' => $rows->sum('subscriptions'),
+        ];
+
+        $perPage = 25;
+        $page    = LengthAwarePaginator::resolveCurrentPage();
+
+        $paginator = new LengthAwarePaginator(
+            $rows->forPage($page, $perPage),
+            $rows->count(),
+            $perPage,
+            $page,
+            ['path' => route('admin.revenue.sellers'), 'query' => $request->query()]
+        );
+
+        return view('backend.pages.revenue.sellers', [
+            'tab'         => 'sellers',
+            'rows'        => $paginator,
+            'totals'      => $totals,
+            'sort'        => $sort,
+            'search'      => $search,
             'preset'      => $preset,
             'from'        => $from,
             'to'          => $to,
-            'months'      => $months,
-            'series'      => $this->revenue->monthly($chartStart, $chartEnd, true),
-            'order_total' => $this->revenue->orderCommissionOnly(),
+            'range_query' => $this->rangeQuery($preset, $from, $to),
         ]);
     }
 
     /**
-     * The period the figures cover. A custom from/to beats the preset, and
-     * anything unparseable falls back to all time rather than erroring.
+     * Platform revenue is not for every admin. Same gate as the money on
+     * the dashboard: this is the detail behind that tile, so it cannot be
+     * looser.
      */
-    protected function resolveRange(Request $request): array
+    protected function authorizeFinance(): void
     {
-        $from = $this->parseDate($request->input('from'));
-        $to   = $this->parseDate($request->input('to'));
+        $admin = Auth::guard('admin')->user();
 
-        if ($from || $to) {
-            return ['custom', $from ? $from->startOfDay() : null, $to ? $to->endOfDay() : null];
+        if (! $admin || ! ($admin->hasRole('Super Admin') || $admin->can('dashboard-finance'))) {
+            abort(403);
         }
-
-        $preset = in_array($request->input('preset'), self::PRESETS, true)
-            ? $request->input('preset')
-            : 'all';
-
-        $now = Carbon::now();
-
-        return match ($preset) {
-            'this_month' => [$preset, $now->copy()->startOfMonth(), $now->copy()->endOfMonth()],
-            'last_month' => [$preset, $now->copy()->subMonthNoOverflow()->startOfMonth(), $now->copy()->subMonthNoOverflow()->endOfMonth()],
-            'this_year'  => [$preset, $now->copy()->startOfYear(), $now->copy()->endOfYear()],
-            'last_year'  => [$preset, $now->copy()->subYear()->startOfYear(), $now->copy()->subYear()->endOfYear()],
-            default      => [$preset, null, null],
-        };
     }
 
-    protected function parseDate($value): ?Carbon
+    /** The same length of period immediately before, or null for all time. */
+    protected function previousTotal(?Carbon $from, ?Carbon $to): ?float
     {
-        if (empty($value)) {
-            return null;
-        }
+        [$prevFrom, $prevTo] = $this->previousRange($from, $to);
 
-        try {
-            return Carbon::parse($value);
-        } catch (\Throwable $e) {
-            return null;
-        }
+        return $prevFrom ? $this->revenue->total($prevFrom, $prevTo) : null;
     }
 }

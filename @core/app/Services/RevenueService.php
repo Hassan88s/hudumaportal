@@ -215,6 +215,142 @@ class RevenueService
     }
 
     /**
+     * What each seller brought in, and what they are owed.
+     *
+     * The seller's own dashboard works out its balance as completed-order
+     * takings less tax, less the platform's commission, plus any partial
+     * payments released early. This reproduces that formula exactly, so a
+     * seller querying their figure and an admin reading this report are
+     * never looking at two different numbers.
+     *
+     * @return \Illuminate\Support\Collection of row objects
+     */
+    public function sellerEarnings(?Carbon $from = null, ?Carbon $to = null)
+    {
+        $orders = DB::table('orders')
+            ->where('status', 2)
+            ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->where('created_at', '<=', $to))
+            ->groupBy('seller_id')
+            ->selectRaw('seller_id,
+                         COUNT(*)                      as orders,
+                         COALESCE(SUM(total), 0)             as gross,
+                         COALESCE(SUM(tax), 0)               as tax,
+                         COALESCE(SUM(commission_amount), 0) as commission')
+            ->get()
+            ->keyBy('seller_id');
+
+        // A seller who has paid for a plan but closed no order is still
+        // revenue, so they belong in this report too — otherwise the
+        // subscriptions column would not add up to the figure the
+        // breakdown page shows for the same period.
+        $subscribers = Schema::hasTable('subscription_histories')
+            ? DB::table('subscription_histories')
+                ->where('payment_status', 'complete')
+                ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+                ->when($to, fn ($q) => $q->where('created_at', '<=', $to))
+                ->distinct()
+                ->pluck('seller_id')
+            : collect();
+
+        $sellerIds = $orders->keys()
+            ->merge($subscribers)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($sellerIds->isEmpty()) {
+            return collect();
+        }
+
+        // Money released before the order closed. Joined through orders
+        // because partial_payments only knows which order it belongs to.
+        $partials = DB::table('partial_payments')
+            ->join('orders', 'orders.id', '=', 'partial_payments.order_id')
+            ->where('partial_payments.status', 'approved')
+            ->whereIn('orders.seller_id', $sellerIds)
+            ->when($from, fn ($q) => $q->where('partial_payments.created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->where('partial_payments.created_at', '<=', $to))
+            ->groupBy('orders.seller_id')
+            ->selectRaw('orders.seller_id, COALESCE(SUM(partial_payments.amount), 0) as total')
+            ->pluck('total', 'seller_id');
+
+        // Withdrawals, split by whether they have actually been paid:
+        // status 0 is a request still waiting, 1 is money out the door.
+        $payouts = DB::table('payout_requests')
+            ->whereIn('seller_id', $sellerIds)
+            ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->where('created_at', '<=', $to))
+            ->groupBy('seller_id')
+            ->selectRaw('seller_id,
+                         COALESCE(SUM(IF(status = 1, amount, 0)), 0) as paid,
+                         COALESCE(SUM(IF(status = 0, amount, 0)), 0) as pending')
+            ->get()
+            ->keyBy('seller_id');
+
+        $subscriptions = Schema::hasTable('subscription_histories')
+            ? DB::table('subscription_histories')
+                ->where('payment_status', 'complete')
+                ->whereIn('seller_id', $sellerIds)
+                ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+                ->when($to, fn ($q) => $q->where('created_at', '<=', $to))
+                ->groupBy('seller_id')
+                ->selectRaw('seller_id, COALESCE(SUM(IF(price_with_discount > 0, price_with_discount, price)), 0) as total')
+                ->pluck('total', 'seller_id')
+            : collect();
+
+        // users.image holds a media-upload id, not a path. Resolved here in
+        // one join rather than a lookup per row in the view.
+        $users = DB::table('users')
+            ->leftJoin('media_uploads', 'media_uploads.id', '=', 'users.image')
+            ->whereIn('users.id', $sellerIds)
+            ->select('users.id', 'users.name', 'users.username', 'users.email', 'media_uploads.path as avatar')
+            ->get()
+            ->keyBy('id');
+
+        return $sellerIds->map(function ($sellerId) use ($orders, $users, $partials, $payouts, $subscriptions) {
+            $row     = $orders->get($sellerId);
+            $user    = $users->get($sellerId);
+            $partial = (float) $partials->get($sellerId, 0);
+            $payout  = $payouts->get($sellerId);
+
+            $gross      = (float) ($row->gross ?? 0);
+            $tax        = (float) ($row->tax ?? 0);
+            $commission = (float) ($row->commission ?? 0);
+
+            $earned = ($gross - $tax) - $commission + $partial;
+            $paid   = (float) ($payout->paid ?? 0);
+
+            return (object) [
+                'seller_id'     => $sellerId,
+                'name'          => $user->name ?? __('Deleted seller'),
+                'username'      => $user->username ?? null,
+                'email'         => $user->email ?? null,
+                'avatar'        => $user->avatar ?? null,
+                'orders'        => (int) ($row->orders ?? 0),
+                'gross'         => $gross,
+                'tax'           => $tax,
+                'commission'    => $commission,
+                'partial'       => $partial,
+                'earned'        => $earned,
+                'paid'          => $paid,
+                'pending'       => (float) ($payout->pending ?? 0),
+                // What the platform still holds for them.
+                'owing'         => $earned - $paid,
+                'subscriptions' => (float) $subscriptions->get($sellerId, 0),
+            ];
+        })
+        // A free plan is a complete subscription worth nothing, which would
+        // otherwise put a row of zeros in the report for a seller who has
+        // neither sold nor paid anything.
+        ->filter(fn ($row) => $row->orders > 0
+            || $row->subscriptions > 0
+            || $row->paid > 0
+            || $row->pending > 0)
+        ->values();
+    }
+
+    /**
      * What the dashboard used to show on its own: commission on completed
      * orders, and nothing else. Kept so the Revenue page can say how much
      * that one figure left out.
