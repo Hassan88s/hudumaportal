@@ -5,6 +5,15 @@
 
 @section('style')
     <style>
+    /* The earning tile's label is a link now. It has to read as the tile's
+       own caption, not as a blue link on a coloured card. */
+    .orders-child .order-para a,
+    .orders-child .order-para a:hover,
+    .orders-child .order-para a:focus {
+        color: inherit;
+        text-decoration: none;
+    }
+    .orders-child .order-para a:hover { text-decoration: underline; }
     .bg_card_color_one{
         background: rgb(2,0,36);
         background: linear-gradient(90deg, rgba(2,0,36,1) 0%, rgba(65,107,125,1) 35%, rgba(0,212,255,1) 100%); 
@@ -236,7 +245,11 @@
                         </div>
                         <div class="contents">
                             <h2 class="order-titles">{{ float_amount_with_currency_symbol($total_earning) }} </h2>
-                            <span class="order-para">{{ __('Total Earning') }}</span>
+                            {{-- The figure is a sum of several streams, so give it a way
+                                 through to the page that says which. --}}
+                            <span class="order-para">
+                                <a href="{{ route('admin.revenue.report') }}">{{ __('Total Earning') }} &rarr;</a>
+                            </span>
                         </div>
                     </div>
                 </div>

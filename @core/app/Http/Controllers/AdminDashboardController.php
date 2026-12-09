@@ -10,6 +10,7 @@ use App\User;
 use App\Order;
 use App\Service;
 use App\PayoutRequest;
+use App\Services\RevenueService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -26,7 +27,7 @@ class AdminDashboardController extends Controller
         $this->middleware('permission:appearance-home-variant',['only'=>['home_variant','update_home_variant']]);
     }
 
-    public function adminIndex()
+    public function adminIndex(RevenueService $revenue)
     {
         // Platform revenue is not for every admin. Anyone without
         // 'dashboard-finance' gets the dashboard with the money left out —
@@ -46,7 +47,14 @@ class AdminDashboardController extends Controller
         $total_admin = $can_see_stats ? Admin::count() : 0;
         $total_seller = $can_see_stats ? User::where('user_type',0)->count() : 0;
         $total_buyer = $can_see_stats ? User::where('user_type',1)->count() : 0;
-        $total_earning = $can_see_finance ? Order::where('status',2)->sum('commission_amount') : 0;
+        /*
+         * Everything the platform earned, not just order commission. The
+         * tile used to sum commission_amount alone, which on a site running
+         * subscriptions, promoted services or rides understated the business
+         * by most of it. RevenueService owns the list of streams so this
+         * figure and the Revenue Breakdown page cannot disagree.
+         */
+        $total_earning = $can_see_finance ? $revenue->total() : 0;
         $pending_order = $can_see_stats ? Order::where('status',0)->whereNot('payment_status', '')->count() : 0;
         $pending_service = $can_see_stats ? Service::where('status',0)->count() : 0;
         $pending_payout_request = $can_see_stats ? PayoutRequest::where('status',0)->count() : 0;
@@ -80,19 +88,18 @@ class AdminDashboardController extends Controller
             $month = \Carbon\Carbon::parse(date('Y') . '-01-01')->addMonth($i);
             $month_list[] = $month->shortMonthName;
 
-            $monthly_income_list[] = $can_see_finance
-                ? Order::where('status',2)
-                    ->whereYear('created_at', Carbon::now()->year)
-                    ->whereMonth('created_at', $month)
-                    ->sum('commission_amount')
-                : 0;
-
             $monthly_order_list[] = $can_see_stats
                 ? Order::whereYear('created_at', Carbon::now()->year)
                     ->whereMonth('created_at', $month)
                     ->count()
                 : 0;
         }
+
+        // One bucketed query per revenue stream rather than one per month,
+        // and the same streams the earning tile counts.
+        $monthly_income_list = $can_see_finance
+            ? $revenue->monthly(Carbon::now()->startOfYear(), Carbon::now()->endOfYear())
+            : array_fill(0, 12, 0);
 
 
         //get last 30 days data
@@ -103,17 +110,14 @@ class AdminDashboardController extends Controller
 
         for ($i=29; $i >= 0; $i--) { 
             $days_list[] = Carbon::parse($currentDateTime)->subDay($i)->format("d M");
-            $daily_income_list[] = $can_see_finance
-                ? Order::where('status',2)
-                    ->whereDay('created_at',Carbon::now()->subDay($i))
-                    ->sum('commission_amount')
-                : 0;
             $daily_order_list[] = $can_see_stats
                 ? Order::whereYear('created_at', Carbon::now()->year)
                     ->whereDay('created_at',Carbon::now()->subDay($i))
                     ->count()
                 : 0;
         }
+
+        $daily_income_list = $can_see_finance ? $revenue->daily(30) : array_fill(0, 30, 0);
 
         return view('backend.admin-home',compact(
             'total_admin',
