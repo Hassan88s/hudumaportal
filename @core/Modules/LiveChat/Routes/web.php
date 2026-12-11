@@ -2,7 +2,7 @@
 
 
 // backend routes
-Route::group(['prefix' => 'admin-home/chat-users', 'middleware' => 'globalVariable'], function () {
+Route::group(['prefix' => 'admin-home/chat-users', 'middleware' => ['globalVariable','setlang']], function () {
     Route::get('/seller','Backend\PublicChatController@seller')->name('admin.chat.seller');
     Route::get('/buyer-connected-to-seller/{id}','Backend\PublicChatController@buyerConnectedToSeller')->name('admin.chat.buyer.connect.to.seller');
     Route::get('/chat-details','Backend\PublicChatController@chatDetails')->name('admin.chat.details');

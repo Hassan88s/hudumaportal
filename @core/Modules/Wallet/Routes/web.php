@@ -3,7 +3,7 @@
 use Illuminate\Support\Facades\Route;
 
 // backend routes
-Route::group(['prefix' => 'admin-home/wallet','as'=>'admin.wallet.', 'middleware' => 'globalVariable'], function () {
+Route::group(['prefix' => 'admin-home/wallet','as'=>'admin.wallet.', 'middleware' => ['globalVariable','setlang']], function () {
     Route::get( '/lists', 'Backend\WalletController@wallet_lists')->name('lists');
     Route::post( '/status/{id}', 'Backend\WalletController@change_status')->name('status');
     Route::get( '/history/records', 'Backend\WalletController@wallet_history')->name('history');

@@ -1,7 +1,7 @@
 <?php
 
 // backend routes
-Route::group(['prefix' => 'admin-home/subscription','as'=>'admin.', 'middleware' => 'globalVariable'], function () {
+Route::group(['prefix' => 'admin-home/subscription','as'=>'admin.', 'middleware' => ['globalVariable','setlang']], function () {
     Route::match(['get','post'],'/all','Backend\SubscriptionController@subscriptions')->name('subscription.all');
     Route::post('connect/settings','Backend\SubscriptionController@connectSettings')->name('connect.settings');
     Route::match(['get','post'],'/edit-subscription/{id?}','Backend\SubscriptionController@edit_subscription')->name('subscription.edit');
