@@ -157,7 +157,7 @@
                     @if(!empty($referral->fraud_flags))
                         <div style="margin-top:16px;padding-top:14px;border-top:1px solid #f2f4f7">
                             <div style="font-weight:700;font-size:13px;color:#991b1b;margin-bottom:10px;display:flex;align-items:center;gap:8px">
-                                <span class="badge-pill blocked">FRAUD FLAGS</span>
+                                <span class="badge-pill blocked">{{ __('FRAUD FLAGS') }}</span>
                                 <span>{{ count($referral->fraud_flags) }} {{ __('signal(s) detected') }}</span>
                             </div>
                             @foreach($referral->fraud_flags as $flag)
@@ -202,7 +202,7 @@
                                         @elseif((int)$rw->user_id === (int)$referral->referred_user_id)
                                             {{ __('Referred user') }}
                                         @else
-                                            User #{{ $rw->user_id }}
+                                            {{ __('User') }} #{{ $rw->user_id }}
                                         @endif
                                     </td>
                                     <td><strong>{{ number_format((float)$rw->amount, 0) }}</strong> {{ $rw->currency }}</td>
