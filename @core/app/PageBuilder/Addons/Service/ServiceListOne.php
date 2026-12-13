@@ -883,6 +883,7 @@ RATINSTARGONOFF;
 
 
             // markup start
+            $starting = __("Starting at");
             $google_map_view_markup .= "   <script src=\"https://maps.googleapis.com/maps/api/js?key={$google_api_key}&libraries=places\">
       <script defer src=\"//cdn.jsdelivr.net/npm/markerclustererplus/dist/markerclusterer.min.js\"> </script>    
               
@@ -1036,7 +1037,7 @@ RATINSTARGONOFF;
               <div class=\"services-contents\">                    
                   <h5 class=\"common-title map-view-service-title mt-2\"> <a href=\"{$service_details_route}/`+place.slug+`\" title=\"View: `+place.title+`\"> `+place.title+` </a> </h5>                 
                   <div class=\"service-price\">
-                      <span class=\"starting\"> Starting at </span>                    
+                      <span class=\"starting\"> {$starting} </span>                    
                       <span class=\"prices\">`+place.service_main_price+`</span>    
                   </div>
                   <div class=\"btn-wrapper d-flex flex-wrap\">

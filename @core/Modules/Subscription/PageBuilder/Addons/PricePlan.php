@@ -246,19 +246,22 @@ FORM;
             }
             
             if($s_id != '1'){
+            $month_1 = trans_choice('{1} :count Month|[2,*] :count Months', 1, ['count' => 1]);
+            $month_3 = trans_choice('{1} :count Month|[2,*] :count Months', 3, ['count' => 3]);
+            $month_6 = trans_choice('{1} :count Month|[2,*] :count Months', 6, ['count' => 6]);
             $monthradio.=<<<MONTHRADIO
             <div  id="subscriptions">
             <div class="form-check form-check-inline ">
   <input class="form-check-input" type="radio" name="inlineRadioOptions"  id="inlineRadio_{$s_id}_1" value="{$s_id}"  data-price="{$price_without_currency_symbol}" data-month="1" onclick="checkRadio(this)">
-  <label class="form-check-label" for="inlineRadio_{$s_id}_1">1 Month</label>
+  <label class="form-check-label" for="inlineRadio_{$s_id}_1">{$month_1}</label>
 </div>
 <div class="form-check form-check-inline">
   <input class="form-check-input" type="radio" name="inlineRadioOptions" id="inlineRadio_{$s_id}_3" value="{$s_id}"  data-price="{$price_without_currency_symbol}" data-month="3" onclick="checkRadio(this)">
-  <label class="form-check-label" for="inlineRadio_{$s_id}_3">3 Month</label>
+  <label class="form-check-label" for="inlineRadio_{$s_id}_3">{$month_3}</label>
 </div>
 <div class="form-check form-check-inline">
   <input class="form-check-input" type="radio" name="inlineRadioOptions" id="inlineRadio_{$s_id}_6" value="{$s_id}"  data-price="{$price_without_currency_symbol}" data-month="6"  onclick="checkRadio(this)">
-  <label class="form-check-label" for="inlineRadio_{$s_id}_6">6 Month </label>
+  <label class="form-check-label" for="inlineRadio_{$s_id}_6">{$month_6}</label>
 </div>
 </div>
 MONTHRADIO;
