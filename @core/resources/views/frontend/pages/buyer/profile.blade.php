@@ -197,9 +197,9 @@
                                                 </div>
                                             @endif
                                              @if($job->promoted) @if($job->package_id == 3)
-                                <div class="award_icons"> <span class="badge bg-danger">Urgent</span></div>
+                                <div class="award_icons"> <span class="badge bg-danger">{{ __('Urgent') }}</span></div>
                             @elseif($job->package_id == 2)
-                               <div class="award_icons">  <span class="badge bg-warning text-dark">Featured</span></div>
+                               <div class="award_icons">  <span class="badge bg-warning text-dark">{{ __('Featured') }}</span></div>
                             @endif @endif</span>
                                             <div class="country_city_location">
                                                 <span class="single_location"> <i class="las la-map-marker-alt"></i>

@@ -458,16 +458,16 @@ class Jobs extends \App\PageBuilder\PageBuilderBase
 if ($job->promoted) {
     if ($job->package_id == 3) {
         $promotion_badge = '<div class="award_icons" style="display: flex; align-items: center; justify-content: center; font-size: 18px; min-width: 30px; min-height: 30px; background: #fff; color: var(--main-color-one); font-size: 20px; position: absolute; top: 10px; right: 10px; z-index: 9; border-radius: 3px;">
-                                <span class="badge bg-danger">Urgent</span>
+                                <span class="badge bg-danger">'.__('Urgent').'</span>
                             </div>';
     } elseif ($job->package_id == 2) {
         $promotion_badge = '<div class="award_icons" style="display: flex; align-items: center; justify-content: center; font-size: 18px; min-width: 30px; min-height: 30px; background: #fff; color: var(--main-color-one); font-size: 20px; position: absolute; top: 10px; right: 10px; z-index: 9; border-radius: 3px;">
-                                <span class="badge bg-warning text-dark">Featured</span>
+                                <span class="badge bg-warning text-dark">'.__('Featured').'</span>
                             </div>';
     }
 }
 if ($job->buyer->is_company == '1') {
-        $Enterprise_badge = '  <div class="award_icons">  <span class="badge bg-warning text-dark">Enterprise</span></div>';
+        $Enterprise_badge = '  <div class="award_icons">  <span class="badge bg-warning text-dark">'.__('Enterprise').'</span></div>';
     }
   
                 $job_location = "";
