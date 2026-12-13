@@ -573,7 +573,7 @@
 
                                                 @if($service->featured == 1)
                                                     <div class="award-icons">
-                                                       <span class="badge bg-warning">Promoted </span>
+                                                       <span class="badge bg-warning">{{ __('Promoted') }} </span>
                                                     </div>
                                                 @endif
                                                 <div class="country_city_location">
@@ -668,7 +668,7 @@
 
                                                 @if($service->featured == 1)
                                                     <div class="award-icons">
-                                                       <span class="badge bg-warning">Promoted </span>
+                                                       <span class="badge bg-warning">{{ __('Promoted') }} </span>
                                                     </div>
                                                 @endif
                                                 <div class="country_city_location">

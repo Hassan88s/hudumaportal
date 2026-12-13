@@ -814,7 +814,7 @@
                                                         <!--<a href="javascript:void(0)" class="award_icons__item">-->
                                                         <!--    <i class="las la-award"></i>-->
                                                         <!--</a>-->
-                                                        <span class="badge bg-warning">Promoted </span>
+                                                        <span class="badge bg-warning">{{ __('Promoted') }} </span>
                                                     </div>
                                                 @endif
                                             </div>
@@ -912,7 +912,7 @@ $image = \Modules\Subscription\Entities\Subscription::where(['id' =>$value->subs
                                                         <!--<a href="javascript:void(0)" class="award_icons__item">-->
                                                         <!--    <i class="las la-award"></i>-->
                                                         <!--</a>-->
-                                                          <span class="badge bg-warning">Promoted </span>
+                                                          <span class="badge bg-warning">{{ __('Promoted') }} </span>
                                                     </div>
                                                 @endif
                                             </div>

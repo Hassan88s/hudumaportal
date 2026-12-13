@@ -198,12 +198,12 @@ class PopularService extends \App\PageBuilder\PageBuilderBase
             $featured ='';
             if($service->featured == 1){
                 $featured .='<div class="award-icons">
-                  <span class="badge bg-warning">Promoted </span>
+                  <span class="badge bg-warning">'.__('Promoted').' </span>
                 </div>';
             }
             $verify='';
                    if($seller_verifiy=='1'){
-                                          $verify.='<div data-toggle="tooltip" data-placement="top" title="{{__("This seller is verified by the site admin according his national id card.")}}">
+                                          $verify.='<div data-toggle="tooltip" data-placement="top" title="'.__('This seller is verified by the site admin according his national id card.').'">
                                                 <span class="seller-verified"> <i class="las la-check"></i> </span>
                                             </div>';
                    }

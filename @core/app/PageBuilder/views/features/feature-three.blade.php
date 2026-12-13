@@ -53,7 +53,7 @@
                         <div class="award_icons">
                             <!--<a href="javascript:void(0)" class="award_icons__item">-->
                                 <!--<i class="las la-award"></i>-->
-                             <span class="badge bg-warning">Promoted </span>
+                             <span class="badge bg-warning">{{ __('Promoted') }} </span>
                             <!--</a>-->
                         </div>
                     </div>

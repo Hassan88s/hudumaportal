@@ -20,7 +20,7 @@
                                 <a href="{{ route('service.list.book',$service->slug) }}" class="service-thumb service-bg-thumb-format" {!! render_background_image_markup_by_attachment_id($service->image) !!}>
 
                                     <div class="award-icons">
-                                        <span class="badge bg-warning">Promoted </span>
+                                        <span class="badge bg-warning">{{ __('Promoted') }} </span>
                                     </div>
 
                                     <div class="country_city_location">
