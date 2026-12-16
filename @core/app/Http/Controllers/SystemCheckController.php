@@ -47,6 +47,7 @@ class SystemCheckController extends Controller
             'broadcast' => $this->broadcast(),
             'queue'     => $this->queue(),
             'rides'     => $this->rides(),
+            'clickpesa' => $this->clickpesa(),
         ], 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     }
 
@@ -162,6 +163,42 @@ class SystemCheckController extends Controller
             'enabled'        => get_static_option('ride_enabled') == '1',
             'google_map_key' => (string) get_static_option('service_google_map_api_key') !== '',
         ];
+    }
+
+    /**
+     * Reports whether ClickPesa accepts the configured credentials.
+     * Never returns the key itself - only whether each value is set,
+     * and whatever ClickPesa says when it refuses.
+     */
+    protected function clickpesa(): array
+    {
+        $out = [
+            'base_url'  => (string) env('CLICKPESA_BASE_URL', ''),
+            'client_id' => env('CLICKPESA_CLIENT_ID') ? 'set' : 'not set',
+            'api_key'   => env('CLICKPESA_API_KEY') ? 'set' : 'not set',
+            'currency'  => (string) env('CLICKPESA_CURRENCY', ''),
+        ];
+
+        try {
+            $svc = new \App\Services\ClickPesaService();
+
+            if (! $svc->isConfigured()) {
+                $out['auth'] = 'not configured';
+                return $out;
+            }
+
+            if ($svc->getToken(true)) {
+                $out['auth'] = 'ok';
+            } else {
+                $out['auth']  = 'failed';
+                $out['error'] = $svc->lastError ?: 'no detail';
+            }
+        } catch (\Throwable $e) {
+            $out['auth']  = 'failed';
+            $out['error'] = $e->getMessage();
+        }
+
+        return $out;
     }
 
     protected function allowed(?string $key): bool
