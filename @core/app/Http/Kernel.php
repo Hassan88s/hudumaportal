@@ -37,6 +37,13 @@ class Kernel extends HttpKernel
              * admin-home request, so frontend traffic is unaffected.
              */
             \App\Http\Middleware\AdminRoutePermission::class,
+            /*
+             * The admin audit trail. Same placement reasoning as the line
+             * above: the four modules with their own admin-home groups would
+             * otherwise go unlogged. Ignores anything that is not an
+             * admin-home write, so nothing else pays for it.
+             */
+            \App\Http\Middleware\LogAdminActivity::class,
         ],
         'api' => [
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,

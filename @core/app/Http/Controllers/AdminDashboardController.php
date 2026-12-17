@@ -182,7 +182,10 @@ class AdminDashboardController extends Controller
 
             $user->password = Hash::make($request->password);
             $user->save();
-            Auth::logout();
+            \App\Services\AdminActivityLogger::log('update', __('Changed their own admin password'));
+
+            // Was Auth::logout() - the default guard, which left the admin signed in.
+            Auth::guard('admin')->logout();
 
             return redirect()->route('admin.login')->with(['msg'=> __('Password Changed Successfully'),'type'=> 'success']);
         }
@@ -190,8 +193,20 @@ class AdminDashboardController extends Controller
         return redirect()->back()->with(['msg'=> __('Somethings Going Wrong! Please Try Again or Check Your Old Password'),'type'=> 'danger']);
     }
 
-    public function adminLogout(){
-        Auth::logout();
+    public function adminLogout(Request $request){
+        // Log before the session goes, or there is no admin left to attribute it to.
+        \App\Services\AdminActivityLogger::log('logout', __('Logged out of the admin panel'));
+
+        /*
+         * This was Auth::logout(), which acts on the default 'web' guard and so
+         * never touched the admin session - the admin stayed signed in after
+         * clicking Log out. Clear the right guard, then drop the session
+         * entirely so the old cookie cannot be replayed.
+         */
+        Auth::guard('admin')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
         return redirect()->route('admin.login')->with(['msg'=>__('You Logged Out !!'),'type'=> 'danger']);
     }
 

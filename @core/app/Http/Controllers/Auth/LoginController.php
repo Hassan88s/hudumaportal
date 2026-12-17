@@ -123,6 +123,15 @@ class LoginController extends Controller
         $admin = Admin::where($email_or_username, $request->username)->first();
     
         if (!$admin || !Hash::check($request->password, $admin->password)) {
+            // Record the attempt against the account that was aimed at, so a run
+            // of these against one admin is visible in the log.
+            \App\Services\AdminActivityLogger::log(
+                'login_failed',
+                __('Failed admin login attempt'),
+                ['username_tried' => $request->username],
+                $admin
+            );
+
             return response()->json([
                 'msg' => sprintf(__('Your Username or Password Is Wrong !!') . '%s', $email_or_username),
                 'type' => 'danger',
@@ -135,6 +144,7 @@ class LoginController extends Controller
         if ((string) (get_static_option('admin_otp_disabled') ?? '') === '1') {
             Auth::guard('admin')->login($admin, (bool) $request->get('remember'));
             \Log::warning('[Admin OTP] skipped — admin_otp_disabled is on', ['admin_id' => $admin->id, 'ip' => $request->ip()]);
+            \App\Services\AdminActivityLogger::log('login', __('Logged in to the admin panel (OTP disabled)'), [], $admin);
             return response()->json([
                 'status' => 'ok',
                 'type'   => 'success',
@@ -232,6 +242,13 @@ class LoginController extends Controller
     $admin->save();
 
     if (!Hash::check($request->otp, $admin->otp_code)) {
+        \App\Services\AdminActivityLogger::log(
+            'otp_failed',
+            __('Entered the wrong admin OTP'),
+            ['attempt' => $admin->otp_attempts],
+            $admin
+        );
+
         return response()->json([
             'status' => 'not_ok',
             'type' => 'danger',
@@ -246,6 +263,8 @@ class LoginController extends Controller
     $admin->save();
 
     Auth::guard('admin')->login($admin, (bool) $request->remember);
+
+    \App\Services\AdminActivityLogger::log('login', __('Logged in to the admin panel'), [], $admin);
 
     return response()->json([
         'status' => 'ok',

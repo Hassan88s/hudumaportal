@@ -221,6 +221,14 @@
                     @endcan
 
                     @if(auth()->guard('admin')->user()->hasRole('Super Admin'))
+                        <li class="{{ active_menu('admin-home/activity-log') }}">
+                            <a href="{{ route('admin.activity.log') }}"><i class="ti-list"></i>
+                                <span>{{ __('Admin Activity Log') }}</span>
+                            </a>
+                        </li>
+                    @endif
+
+                    @if(auth()->guard('admin')->user()->hasRole('Super Admin'))
                         <li class="{{ active_menu('admin-home/general-settings/database-update') }}">
                             <a href="{{ route('admin.database.update') }}"><i class="ti-reload"></i>
                                 <span>{{ __('Database Update') }}</span>

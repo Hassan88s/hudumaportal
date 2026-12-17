@@ -12,6 +12,14 @@ Route::middleware(['setlang'])->group(function(){
     // Where the money on the dashboard actually comes from.
     Route::get('/revenue', 'RevenueReportController@index')->name('admin.revenue.report');
     Route::get('/revenue/sellers', 'RevenueReportController@sellers')->name('admin.revenue.sellers');
+
+    /*
+     * Admin activity log - Super Admin only. The controller re-checks the role,
+     * so the guard does not depend on this group alone.
+     */
+    Route::get('/activity-log', 'AdminActivityLogController@index')->name('admin.activity.log');
+    Route::get('/activity-log/{id}', 'AdminActivityLogController@show')->name('admin.activity.log.show')->whereNumber('id');
+    Route::post('/activity-log/prune', 'AdminActivityLogController@prune')->name('admin.activity.log.prune');
   
     Route::get('/media-upload/page','MediaUploadController@all_upload_media_images_for_page')->name('admin.upload.media.images.page');
     Route::post('/media-upload/delete','MediaUploadController@delete_upload_media_file')->name('admin.upload.media.file.delete');
